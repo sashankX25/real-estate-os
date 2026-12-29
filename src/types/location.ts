@@ -39,6 +39,8 @@ export interface ConnectivityArtwork {
   readonly projectId: EntityId;
   readonly name: string;
   readonly imageUrl?: string;
+  readonly artworkBlobKey?: string;
+  readonly fileSizeBytes?: number;
   readonly mimeType?: string;
   readonly width: number;
   readonly height: number;
@@ -62,6 +64,8 @@ export interface ConnectivityRoute {
   readonly name: string;
   readonly waypoints: readonly SchematicPoint[];
   readonly smoothing: RouteSmoothingMode;
+  /** Optional multiplier (0.2..1) refining corner rounding for balanced/smooth modes. */
+  readonly smoothingScale?: number;
   readonly colorToken?: 'copper' | 'forest' | 'slate';
   readonly isDemoData?: boolean;
   readonly updatedAt: ISODateString;
@@ -114,6 +118,7 @@ export interface LocationLandmark {
   /** Optional normalized route waypoints (preferred over static routePath when present). */
   readonly routeWaypoints?: readonly SchematicPoint[];
   readonly routeSmoothing?: RouteSmoothingMode;
+  readonly routeSmoothingScale?: number;
 }
 
 export interface ConnectivityMapConfig {

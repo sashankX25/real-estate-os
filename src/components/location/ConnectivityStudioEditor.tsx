@@ -8,6 +8,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Download,
   Eye,
@@ -33,15 +34,26 @@ import {
   studioDocumentToMapConfig,
 } from '@/data/connectivity';
 import {
+  ARTWORK_UPLOAD_LIMITS,
+  blobToDataUrl,
   buildRouteSvgPath,
-  clearStudioDocumentLocal,
+  clearArtworkBlobAndSaveMeta,
+  clearStudioDocumentAll,
+  dataUrlToBlob,
   findBestInsertIndex,
+  formatBytes,
+  getArtworkBlob,
+  getRouteTurnDiagnostics,
+  hydrateArtworkFromStorage,
   loadStudioDocumentLocal,
   roundNormalized,
   saveArtworkLocal,
+  saveArtworkWithBlob,
   saveDestinationsLocal,
   saveRoutesLocal,
-  saveStudioDocumentLocal,
+  saveStudioDocumentConsistent,
+  stripInlineImageUrl,
+  validateAndMeasureArtworkBlob,
   validateStudioImport,
 } from '@/lib/connectivity';
 import type {
@@ -84,6 +96,12 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     initialLoaded.destinations,
   );
   const [routes, setRoutes] = useState<readonly ConnectivityRoute[]>(initialLoaded.routes);
+  const [artworkHydrating, setArtworkHydrating] = useState(
+    Boolean(
+      initialLoaded.artwork.artworkBlobKey ||
+        initialLoaded.artwork.imageUrl?.startsWith('data:image/'),
+    ),
+  );
 
   const [selectedDestId, setSelectedDestId] = useState<string | null>(
     initialLoaded.destinations[0]?.id ?? null,
@@ -113,12 +131,72 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   const svgRef = useRef<SVGSVGElement>(null);
   const artworkFileRef = useRef<HTMLInputElement>(null);
   const jsonImportRef = useRef<HTMLInputElement>(null);
+  const artworkBlobRef = useRef<Blob | null>(null);
+  const activeObjectUrlRef = useRef<string | null>(null);
   const dragTargetRef = useRef<
     | { kind: 'project' }
     | { kind: 'destination'; id: string }
     | { kind: 'waypoint'; routeId: string; index: number }
     | null
   >(null);
+
+  const replaceActiveObjectUrl = useCallback((nextUrl: string | null) => {
+    const prev = activeObjectUrlRef.current;
+    activeObjectUrlRef.current = nextUrl;
+    if (prev && prev !== nextUrl && prev.startsWith('blob:')) {
+      URL.revokeObjectURL(prev);
+    }
+  }, []);
+
+  // Hydrate artwork Blob from IndexedDB (and migrate any legacy Base64 entry once).
+  useEffect(() => {
+    const baseArt = initialLoaded.artwork;
+    const needsHydration =
+      Boolean(baseArt.artworkBlobKey) ||
+      Boolean(baseArt.imageUrl && baseArt.imageUrl.startsWith('data:image/'));
+    if (!needsHydration) {
+      setArtworkHydrating(false);
+      return;
+    }
+
+    let cancelled = false;
+    void hydrateArtworkFromStorage(baseArt, defaultDocument.artwork).then((res) => {
+      if (cancelled) {
+        if (res.objectUrl) URL.revokeObjectURL(res.objectUrl);
+        return;
+      }
+      artworkBlobRef.current = res.blob;
+      replaceActiveObjectUrl(res.objectUrl);
+      setArtwork(res.artwork);
+      setArtworkHydrating(false);
+
+      if (res.missingBlob) {
+        setFeedback({
+          kind: 'error',
+          text: 'Stored artwork blob was missing from IndexedDB. Reverted to demo schematic — please re-upload artwork if needed.',
+        });
+      } else if (res.migratedLegacyBase64) {
+        setFeedback({
+          kind: 'success',
+          text: 'Migrated legacy Base64 artwork into IndexedDB Blob storage.',
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [initialLoaded.artwork, defaultDocument.artwork, replaceActiveObjectUrl]);
+
+  // Clean up active object URL on unmount.
+  useEffect(() => {
+    return () => {
+      if (activeObjectUrlRef.current?.startsWith('blob:')) {
+        URL.revokeObjectURL(activeObjectUrlRef.current);
+        activeObjectUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const currentDoc: ConnectivityStudioDocument = useMemo(
     () => ({ version: 1, artwork, destinations, routes }),
@@ -264,44 +342,61 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     dragTargetRef.current = null;
   };
 
-  const handleArtworkUpload = (event: ChangeEvent<HTMLInputElement>) => {
+  const handleArtworkUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
-    if (!['image/png', 'image/jpeg', 'image/svg+xml'].includes(file.type)) {
-      setFeedback({ kind: 'error', text: 'Unsupported file type. Please upload PNG, JPG, or SVG.' });
+
+    const checked = await validateAndMeasureArtworkBlob(file, file.name);
+    if (!checked.ok) {
+      setFeedback({ kind: 'error', text: checked.error });
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-      if (!dataUrl) return;
-      const img = new window.Image();
-      img.onload = () => {
-        const nextArtwork: ConnectivityArtwork = {
-          ...artwork,
-          name: file.name,
-          imageUrl: dataUrl,
-          mimeType: file.type,
-          width: img.naturalWidth || 960,
-          height: img.naturalHeight || 600,
-          isDemoData: false,
-          updatedAt: new Date().toISOString(),
-        };
-        setArtwork(nextArtwork);
-        const saved = saveArtworkLocal(projectId, nextArtwork);
-        setFeedback(
-          saved.ok
-            ? { kind: 'success', text: `Loaded "${file.name}" (${nextArtwork.width}×${nextArtwork.height}) and saved locally.` }
-            : { kind: 'error', text: saved.error ?? 'Loaded in memory only (local storage full).' },
-        );
-      };
-      img.onerror = () => {
-        setFeedback({ kind: 'error', text: 'Could not read image dimensions. Check the file and try again.' });
-      };
-      img.src = dataUrl;
+
+    const candidateArtwork: ConnectivityArtwork = {
+      ...artwork,
+      name: file.name,
+      mimeType: checked.mimeType,
+      width: checked.width,
+      height: checked.height,
+      fileSizeBytes: checked.blob.size,
+      isDemoData: false,
+      updatedAt: new Date().toISOString(),
     };
-    reader.readAsDataURL(file);
-    event.target.value = '';
+
+    const saved = await saveArtworkWithBlob(projectId, candidateArtwork, checked.blob);
+    if (!saved.ok) {
+      setFeedback({ kind: 'error', text: saved.error });
+      return;
+    }
+
+    const objectUrl = URL.createObjectURL(checked.blob);
+    artworkBlobRef.current = checked.blob;
+    replaceActiveObjectUrl(objectUrl);
+    setArtwork({ ...saved.persistedArtwork, imageUrl: objectUrl });
+    setFeedback({
+      kind: 'success',
+      text: `Saved "${file.name}" (${checked.width}×${checked.height} px, ${formatBytes(checked.blob.size)}) as Blob in IndexedDB.`,
+    });
+  };
+
+  const handleUseDemoMap = async () => {
+    const demoArt: ConnectivityArtwork = {
+      ...defaultDocument.artwork,
+      projectLabel: artwork.projectLabel,
+      projectPoint: artwork.projectPoint,
+      showRegionalInset: artwork.showRegionalInset,
+      updatedAt: new Date().toISOString(),
+    };
+    const res = await clearArtworkBlobAndSaveMeta(projectId, demoArt);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    artworkBlobRef.current = null;
+    replaceActiveObjectUrl(null);
+    setArtwork(res.persistedArtwork);
+    setFeedback({ kind: 'success', text: 'Reverted to demo schematic SVG and cleared custom IndexedDB artwork.' });
   };
 
   const handleAddRoute = () => {
@@ -310,6 +405,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
       projectId,
       name: `Route ${routes.length + 1}`,
       smoothing: 'balanced',
+      smoothingScale: 1,
       colorToken: 'copper',
       waypoints: [artwork.projectPoint],
       isDemoData: true,
@@ -340,54 +436,195 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     setFeedback({ kind: 'success', text: 'Deleted selected waypoint.' });
   };
 
-  const handleExportJson = () => {
-    const blob = new Blob([JSON.stringify(currentDoc, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${projectId}-connectivity-studio.json`;
-    link.click();
-    URL.revokeObjectURL(url);
-    setFeedback({ kind: 'success', text: 'Exported full Connectivity Studio JSON.' });
-  };
-
-  const handleImportJson = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(String(reader.result));
-        const res = validateStudioImport(parsed);
-        if (res.error || !res.doc) {
-          setFeedback({ kind: 'error', text: res.error ?? 'Invalid JSON.' });
-          return;
-        }
-        setArtwork(res.doc.artwork);
-        setDestinations(res.doc.destinations);
-        commitRoutes(res.doc.routes);
-        setSelectedDestId(res.doc.destinations[0]?.id ?? null);
-        setSelectedRouteId(res.doc.routes[0]?.id ?? null);
-        setFeedback({ kind: 'success', text: 'Imported Studio JSON cleanly.' });
-      } catch {
-        setFeedback({ kind: 'error', text: 'Failed to parse JSON file.' });
+  const handleExportJson = async () => {
+    try {
+      const sanitizedMeta = stripInlineImageUrl(artwork);
+      let exportBlob = artworkBlobRef.current;
+      if (!exportBlob && artwork.artworkBlobKey) {
+        exportBlob = await getArtworkBlob(artwork.artworkBlobKey);
       }
-    };
-    reader.readAsText(file);
+
+      const exportedArtwork: ConnectivityArtwork = exportBlob
+        ? {
+            ...sanitizedMeta,
+            imageUrl: await blobToDataUrl(exportBlob),
+            fileSizeBytes: exportBlob.size,
+          }
+        : sanitizedMeta;
+
+      const payload: ConnectivityStudioDocument = {
+        version: 1,
+        artwork: exportedArtwork,
+        destinations,
+        routes,
+      };
+
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${projectId}-connectivity-studio.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+
+      setFeedback({
+        kind: 'success',
+        text: exportBlob
+          ? `Exported Studio JSON with embedded ${artwork.mimeType ?? 'image'} artwork (${artwork.width}×${artwork.height} px, ${formatBytes(exportBlob.size)}).`
+          : 'Exported Studio JSON (demo schematic map; no custom artwork embedded).',
+      });
+    } catch (err) {
+      setFeedback({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Failed to export Studio JSON.',
+      });
+    }
+  };
+
+  const handleImportJson = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     event.target.value = '';
-  };
+    if (!file) return;
 
-  const handleSaveAll = () => {
-    const res = saveStudioDocumentLocal(currentDoc);
-    setFeedback(
-      res.ok
-        ? { kind: 'success', text: 'Saved artwork, destinations, and routes locally.' }
-        : { kind: 'error', text: res.error ?? 'Save failed.' },
+    if (file.size > ARTWORK_UPLOAD_LIMITS.maxJsonImportBytes) {
+      setFeedback({
+        kind: 'error',
+        text: `JSON file is ${formatBytes(file.size)}. Maximum import size is ${formatBytes(ARTWORK_UPLOAD_LIMITS.maxJsonImportBytes)}.`,
+      });
+      return;
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch {
+      setFeedback({ kind: 'error', text: 'Failed to parse JSON file.' });
+      return;
+    }
+
+    const res = validateStudioImport(parsed);
+    if (res.error || !res.doc) {
+      setFeedback({ kind: 'error', text: res.error ?? 'Invalid JSON.' });
+      return;
+    }
+
+    const importedArt = res.doc.artwork;
+    const normalizedImportedArt: ConnectivityArtwork = {
+      ...importedArt,
+      projectId,
+    };
+
+    if (importedArt.imageUrl && importedArt.imageUrl.startsWith('data:image/')) {
+      let decodedBlob: Blob;
+      try {
+        decodedBlob = (await dataUrlToBlob(importedArt.imageUrl)).blob;
+      } catch (err) {
+        setFeedback({
+          kind: 'error',
+          text: err instanceof Error ? err.message : 'Invalid embedded artwork inside JSON.',
+        });
+        return;
+      }
+
+      const checked = await validateAndMeasureArtworkBlob(decodedBlob, importedArt.name);
+      if (!checked.ok) {
+        setFeedback({ kind: 'error', text: `Embedded artwork invalid: ${checked.error}` });
+        return;
+      }
+
+      const saved = await saveStudioDocumentConsistent(
+        {
+          version: res.doc.version,
+          artwork: {
+            ...normalizedImportedArt,
+            mimeType: checked.mimeType,
+            width: checked.width,
+            height: checked.height,
+            fileSizeBytes: checked.blob.size,
+            isDemoData: false,
+          },
+          destinations: res.doc.destinations,
+          routes: res.doc.routes,
+        },
+        { kind: 'set', blob: checked.blob },
+      );
+
+      if (!saved.ok) {
+        setFeedback({ kind: 'error', text: saved.error });
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(checked.blob);
+      artworkBlobRef.current = checked.blob;
+      replaceActiveObjectUrl(objectUrl);
+      setArtwork({ ...saved.persistedArtwork, imageUrl: objectUrl });
+      setDestinations(res.doc.destinations);
+      commitRoutes(res.doc.routes);
+      setSelectedDestId(res.doc.destinations[0]?.id ?? null);
+      setSelectedRouteId(res.doc.routes[0]?.id ?? null);
+      setFeedback({
+        kind: 'success',
+        text: `Imported JSON and stored embedded artwork (${checked.width}×${checked.height} px, ${formatBytes(checked.blob.size)}) in IndexedDB.`,
+      });
+      return;
+    }
+
+    // No embedded custom image in imported JSON -> clear any stale custom blob for consistency.
+    const saved = await saveStudioDocumentConsistent(
+      {
+        version: res.doc.version,
+        artwork: {
+          ...normalizedImportedArt,
+          isDemoData: importedArt.isDemoData ?? true,
+        },
+        destinations: res.doc.destinations,
+        routes: res.doc.routes,
+      },
+      { kind: 'clear' },
     );
+
+    if (!saved.ok) {
+      setFeedback({ kind: 'error', text: saved.error });
+      return;
+    }
+
+    artworkBlobRef.current = null;
+    replaceActiveObjectUrl(null);
+    setArtwork(saved.persistedArtwork);
+    setDestinations(res.doc.destinations);
+    commitRoutes(res.doc.routes);
+    setSelectedDestId(res.doc.destinations[0]?.id ?? null);
+    setSelectedRouteId(res.doc.routes[0]?.id ?? null);
+    setFeedback({ kind: 'success', text: 'Imported Studio JSON and saved locally (demo map).' });
   };
 
-  const handleResetDemo = () => {
-    clearStudioDocumentLocal(projectId);
+  const handleSaveAll = async () => {
+    const res = await saveStudioDocumentConsistent(
+      currentDoc,
+      artworkBlobRef.current
+        ? { kind: 'set', blob: artworkBlobRef.current }
+        : artwork.artworkBlobKey
+          ? { kind: 'keep' }
+          : { kind: 'clear' },
+    );
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setArtwork((prev) => ({
+      ...res.persistedArtwork,
+      imageUrl: activeObjectUrlRef.current ?? prev.imageUrl,
+    }));
+    setFeedback({
+      kind: 'success',
+      text: 'Saved artwork metadata, destinations, and routes to localStorage (binary artwork in IndexedDB).',
+    });
+  };
+
+  const handleResetDemo = async () => {
+    await clearStudioDocumentAll(projectId);
+    artworkBlobRef.current = null;
+    replaceActiveObjectUrl(null);
     setArtwork(defaultDocument.artwork);
     setDestinations(defaultDocument.destinations);
     setRoutes(defaultDocument.routes);
@@ -396,15 +633,24 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     setSelectedDestId(defaultDocument.destinations[0]?.id ?? null);
     setSelectedRouteId(defaultDocument.routes[0]?.id ?? null);
     setSelectedWpIndex(null);
-    setFeedback({ kind: 'success', text: 'Reset Studio to labelled demo defaults.' });
+    setFeedback({ kind: 'success', text: 'Reset Studio to labelled demo defaults and cleared IndexedDB artwork.' });
   };
 
   const inputClass =
     'mt-1 block w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/25';
 
   const activeRoutePath = selectedRoute
-    ? buildRouteSvgPath(selectedRoute.waypoints, selectedRoute.smoothing, artwork.width, artwork.height)
+    ? buildRouteSvgPath(
+        selectedRoute.waypoints,
+        selectedRoute.smoothing,
+        artwork.width,
+        artwork.height,
+        selectedRoute.smoothingScale ?? 1,
+      )
     : '';
+  const activeRouteTurnStats = selectedRoute
+    ? getRouteTurnDiagnostics(selectedRoute.waypoints, artwork.width, artwork.height)
+    : { acuteTurnCount: 0, minAngleDeg: null };
 
   return (
     <div className="space-y-5">
@@ -470,7 +716,11 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
               : 'border-status-available/30 bg-status-available-bg text-status-available'
           }`}
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {feedback.kind === 'error' ? (
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
           <span>{feedback.text}</span>
         </div>
       ) : null}
@@ -540,7 +790,9 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                         : 'Drag waypoints or project origin to adjust'}
               </span>
               <Badge tone="neutral">
-                {artwork.width}×{artwork.height} · {artwork.isDemoData ? 'Demo Artwork' : 'Custom Artwork'}
+                {artworkHydrating
+                  ? 'Loading artwork…'
+                  : `${artwork.width}×${artwork.height} · ${artwork.isDemoData ? 'Demo Artwork' : 'IndexedDB Artwork'}`}
               </Badge>
             </div>
 
@@ -575,7 +827,13 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                 {/* Dimmed non-selected routes for context */}
                 {routes.map((route) => {
                   if (route.id === selectedRouteId) return null;
-                  const path = buildRouteSvgPath(route.waypoints, route.smoothing, artwork.width, artwork.height);
+                  const path = buildRouteSvgPath(
+                    route.waypoints,
+                    route.smoothing,
+                    artwork.width,
+                    artwork.height,
+                    route.smoothingScale ?? 1,
+                  );
                   return (
                     <path
                       key={route.id}
@@ -731,7 +989,11 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                 <div className="border-b border-border pb-3">
                   <h2 className="font-display text-2xl font-medium text-ink">Map Artwork</h2>
                   <p className="mt-1 text-xs text-ink-secondary">
-                    Upload PNG, JPG, or SVG artwork, or keep the clearly labelled demo schematic.
+                    PNG/JPG up to {formatBytes(ARTWORK_UPLOAD_LIMITS.maxRasterBytes)} or SVG up to{' '}
+                    {formatBytes(ARTWORK_UPLOAD_LIMITS.maxSvgBytes)} ({ARTWORK_UPLOAD_LIMITS.minWidth}×
+                    {ARTWORK_UPLOAD_LIMITS.minHeight} to {ARTWORK_UPLOAD_LIMITS.maxWidth}×
+                    {ARTWORK_UPLOAD_LIMITS.maxHeight} px). Binary artwork is stored in IndexedDB;
+                    metadata stays in localStorage.
                   </p>
                 </div>
 
@@ -739,7 +1001,9 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                   ref={artworkFileRef}
                   type="file"
                   accept="image/png,image/jpeg,image/svg+xml,.png,.jpg,.jpeg,.svg"
-                  onChange={handleArtworkUpload}
+                  onChange={(e) => {
+                    void handleArtworkUpload(e);
+                  }}
                   className="hidden"
                 />
 
@@ -748,22 +1012,27 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                     <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Upload Artwork</span>
                   </Button>
-                  {artwork.imageUrl ? (
+                  {artwork.imageUrl || artwork.artworkBlobKey ? (
                     <Button
                       variant="secondary"
                       size="sm"
-                      onClick={() =>
-                        setArtwork({
-                          ...defaultDocument.artwork,
-                          projectLabel: artwork.projectLabel,
-                          projectPoint: artwork.projectPoint,
-                          updatedAt: new Date().toISOString(),
-                        })
-                      }
+                      onClick={() => {
+                        void handleUseDemoMap();
+                      }}
                     >
                       Use Demo Map
                     </Button>
                   ) : null}
+                </div>
+
+                <div className="rounded-sm border border-border bg-surface-muted px-3 py-2 font-mono text-[10px] leading-relaxed text-ink-secondary">
+                  <div>Active: {artwork.name}</div>
+                  <div>
+                    Storage:{' '}
+                    {artwork.artworkBlobKey
+                      ? `IndexedDB Blob${artwork.fileSizeBytes ? ` (${formatBytes(artwork.fileSizeBytes)})` : ''}`
+                      : 'Demo schematic SVG'}
+                  </div>
                 </div>
 
                 <div>
@@ -1142,37 +1411,79 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                     </div>
 
                     {/* Smoothing mode */}
-                    <div>
-                      <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                        Corner Smoothing
-                      </span>
-                      <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-sm border border-border-strong bg-surface-muted p-0.5">
-                        {SMOOTHING_OPTIONS.map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            onClick={() => {
-                              commitRoutes(
-                                routes.map((r) =>
+                    <div className="space-y-2.5">
+                      <div>
+                        <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                          Corner Smoothing
+                        </span>
+                        <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-sm border border-border-strong bg-surface-muted p-0.5">
+                          {SMOOTHING_OPTIONS.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              aria-pressed={selectedRoute.smoothing === opt.value}
+                              onClick={() => {
+                                commitRoutes(
+                                  routes.map((r) =>
+                                    r.id === selectedRoute.id
+                                      ? { ...r, smoothing: opt.value, updatedAt: new Date().toISOString() }
+                                      : r,
+                                  ),
+                                );
+                                setReplayKey((k) => k + 1);
+                              }}
+                              className={`cursor-pointer rounded-xs py-1.5 text-xs font-medium transition-colors ${
+                                selectedRoute.smoothing === opt.value
+                                  ? 'bg-brand text-ink-inverse'
+                                  : 'text-ink-secondary hover:text-ink'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {selectedRoute.smoothing !== 'sharp' ? (
+                        <div>
+                          <div className="flex items-center justify-between font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                            <label htmlFor="rt-curve-scale">Curve Strength</label>
+                            <span>{Math.round((selectedRoute.smoothingScale ?? 1) * 100)}%</span>
+                          </div>
+                          <input
+                            id="rt-curve-scale"
+                            type="range"
+                            min={0.2}
+                            max={1}
+                            step={0.05}
+                            value={selectedRoute.smoothingScale ?? 1}
+                            onChange={(e) => {
+                              const nextScale = Number(e.target.value);
+                              setRoutes((prev) =>
+                                prev.map((r) =>
                                   r.id === selectedRoute.id
-                                    ? { ...r, smoothing: opt.value, updatedAt: new Date().toISOString() }
+                                    ? { ...r, smoothingScale: nextScale, updatedAt: new Date().toISOString() }
                                     : r,
                                 ),
                               );
-                              setReplayKey((k) => k + 1);
                             }}
-                            className={`cursor-pointer rounded-xs py-1.5 text-xs font-medium transition-colors ${
-                              selectedRoute.smoothing === opt.value
-                                ? 'bg-brand text-ink-inverse'
-                                : 'text-ink-secondary hover:text-ink'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                      <p className="mt-1 font-mono text-[10px] text-ink-muted">
-                        Corner-clamped Bezier curves stay strictly along the road envelope.
+                            className="mt-1 block w-full cursor-pointer accent-brand"
+                          />
+                        </div>
+                      ) : null}
+
+                      {activeRouteTurnStats.acuteTurnCount > 0 ? (
+                        <p className="rounded-sm border border-accent/30 bg-accent-soft px-2.5 py-1.5 font-mono text-[10px] text-accent">
+                          {activeRouteTurnStats.acuteTurnCount} acute turn
+                          {activeRouteTurnStats.acuteTurnCount === 1 ? '' : 's'} (min{' '}
+                          {activeRouteTurnStats.minAngleDeg}°) — automatically tightened so curves
+                          do not cut across sharp corners.
+                        </p>
+                      ) : null}
+
+                      <p className="font-mono text-[10px] leading-relaxed text-ink-muted">
+                        Illustrative schematic styling only — curves do not represent exact road
+                        geometry or real-world distance.
                       </p>
                     </div>
 

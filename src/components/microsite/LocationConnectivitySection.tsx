@@ -12,8 +12,9 @@ import {
   SYLVAN_GROVE_STUDIO_DOCUMENT,
 } from '@/data/connectivity';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { loadStudioDocumentLocal } from '@/lib/connectivity';
+import { hydrateArtworkFromStorage, loadStudioDocumentLocal } from '@/lib/connectivity';
 import type {
+  ConnectivityArtwork,
   ConnectivityMapConfig,
   LandmarkCategory,
   LocationLandmark,
@@ -44,13 +45,51 @@ export function LocationConnectivitySection({
     return null;
   }, [projectId]);
 
+  const [hydratedArtwork, setHydratedArtwork] = useState<ConnectivityArtwork | null>(null);
+
+  useEffect(() => {
+    if (!studioOverride) {
+      setHydratedArtwork(null);
+      return;
+    }
+    const baseArt = studioOverride.artwork;
+    const needsHydration =
+      Boolean(baseArt.artworkBlobKey) ||
+      Boolean(baseArt.imageUrl && baseArt.imageUrl.startsWith('data:image/'));
+    if (!needsHydration) {
+      setHydratedArtwork(baseArt);
+      return;
+    }
+
+    let cancelled = false;
+    let activeUrl: string | null = null;
+    void hydrateArtworkFromStorage(baseArt, SYLVAN_GROVE_STUDIO_DOCUMENT.artwork).then((res) => {
+      if (cancelled) {
+        if (res.objectUrl) URL.revokeObjectURL(res.objectUrl);
+        return;
+      }
+      activeUrl = res.objectUrl;
+      setHydratedArtwork(res.artwork);
+    });
+
+    return () => {
+      cancelled = true;
+      if (activeUrl) URL.revokeObjectURL(activeUrl);
+    };
+  }, [studioOverride]);
+
   const effectiveLandmarks = useMemo<readonly LocationLandmark[]>(() => {
     if (studioOverride) return studioDocumentToLandmarks(studioOverride);
     return location.landmarks;
   }, [studioOverride, location.landmarks]);
 
   const mapConfig = useMemo<ConnectivityMapConfig>(() => {
-    if (studioOverride) return studioDocumentToMapConfig(studioOverride);
+    if (studioOverride) {
+      return studioDocumentToMapConfig({
+        ...studioOverride,
+        artwork: hydratedArtwork ?? studioOverride.artwork,
+      });
+    }
     if (location.connectivityMap) return location.connectivityMap;
     return {
       viewBoxWidth: SCHEMATIC_VIEWBOX.width,
@@ -63,7 +102,7 @@ export function LocationConnectivitySection({
       showRegionalInset: true,
       isDemoData,
     };
-  }, [studioOverride, location.connectivityMap, projectName, isDemoData]);
+  }, [studioOverride, hydratedArtwork, location.connectivityMap, projectName, isDemoData]);
 
   const initialLandmark = effectiveLandmarks[0] ?? null;
 
@@ -176,8 +215,9 @@ export function LocationConnectivitySection({
             />
 
             <p className="font-mono text-[11px] leading-relaxed text-ink-muted">
-              • {location.mapPlaceholderNote} Distances and drive times are admin-entered values,
-              never computed from SVG geometry.
+              • {location.mapPlaceholderNote} Route curves are illustrative schematic styling, not
+              exact road geometry; distances and drive times are admin-entered values, never
+              computed from SVG geometry.
             </p>
           </div>
         </div>

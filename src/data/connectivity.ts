@@ -460,6 +460,7 @@ export function studioDocumentToLandmarks(doc: ConnectivityStudioDocument): Loca
       mapPosition: dest.position,
       routeWaypoints: route?.waypoints,
       routeSmoothing: route?.smoothing ?? 'balanced',
+      routeSmoothingScale: route?.smoothingScale,
     };
   });
 }

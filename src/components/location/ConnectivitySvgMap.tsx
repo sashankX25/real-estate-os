@@ -100,6 +100,7 @@ export function ConnectivitySvgMap({
             activeLandmark.routeSmoothing ?? 'balanced',
             width,
             height,
+            activeLandmark.routeSmoothingScale ?? 1,
           );
         }
         const norm = resolveLandmarkPosition(

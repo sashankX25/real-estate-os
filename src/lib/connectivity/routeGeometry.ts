@@ -24,37 +24,83 @@ export function toPixelPoint(point: SchematicPoint, width: number, height: numbe
   return { x: point.x * width, y: point.y * height };
 }
 
+export interface RouteTurnDiagnostics {
+  readonly acuteTurnCount: number;
+  readonly minAngleDeg: number | null;
+}
+
 /**
- * Generates an SVG path `d` string from normalized waypoints using corner-clamped
- * quadratic Bezier rounding.
+ * Computes interior turn angles (in degrees) for a waypoint sequence.
+ * Helps the Route Editor highlight acute turns (< 90°) that are automatically tightened.
+ */
+export function getRouteTurnDiagnostics(
+  waypoints: readonly SchematicPoint[],
+  width: number,
+  height: number,
+): RouteTurnDiagnostics {
+  if (waypoints.length < 3) {
+    return { acuteTurnCount: 0, minAngleDeg: null };
+  }
+  const pts = waypoints.map((p) => toPixelPoint(p, width, height));
+  let acuteTurnCount = 0;
+  let minAngleDeg: number | null = null;
+
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+    const v1x = prev.x - curr.x;
+    const v1y = prev.y - curr.y;
+    const v2x = next.x - curr.x;
+    const v2y = next.y - curr.y;
+    const len1 = Math.hypot(v1x, v1y);
+    const len2 = Math.hypot(v2x, v2y);
+    if (len1 < 1e-3 || len2 < 1e-3) continue;
+
+    const dot = (v1x / len1) * (v2x / len2) + (v1y / len1) * (v2y / len2);
+    const clampedDot = Math.min(1, Math.max(-1, dot));
+    const angleDeg = (Math.acos(clampedDot) * 180) / Math.PI;
+    if (angleDeg < 90) acuteTurnCount += 1;
+    if (minAngleDeg === null || angleDeg < minAngleDeg) minAngleDeg = Math.round(angleDeg);
+  }
+
+  return { acuteTurnCount, minAngleDeg };
+}
+
+/**
+ * Generates an SVG path `d` string from normalized waypoints using angle-aware,
+ * corner-clamped quadratic Bezier rounding.
  *
- * Why corner-clamped Bezier instead of unconstrained Catmull-Rom:
+ * This is strictly visual schematic styling — never exact road geometry or geographic distance.
+ *
  * - Sharp (0): exact polyline segments through every waypoint.
- * - Balanced (0.24): subtle natural corner fillet capped to <= 24% of adjacent segment length.
- * - Smooth (0.38): fluid corner arc capped to <= 38% of adjacent segment length.
+ * - Balanced (0.24 * scale): subtle corner fillet capped to <= 36 * scale px.
+ * - Smooth (0.38 * scale): fluid corner arc capped to <= 64 * scale px.
  *
- * Because every curve stays strictly inside the triangle formed by (prev, curr, next),
- * smoothing NEVER overshoots or drifts away from the intended road corridor.
+ * At acute turns (< 90°), corner trim is scaled down by `sin(theta / 2) / sin(45°)` so
+ * hairpins stay anchored near the vertex instead of cutting far across the corner.
  */
 export function buildRouteSvgPath(
   waypoints: readonly SchematicPoint[],
   smoothing: RouteSmoothingMode,
   width: number,
   height: number,
+  smoothingScale = 1,
 ): string {
   if (waypoints.length === 0) return '';
   const pts = waypoints.map((p) => toPixelPoint(p, width, height));
   if (pts.length === 1) {
     return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
   }
-  if (pts.length === 2 || smoothing === 'sharp') {
+  const scale = Math.min(1, Math.max(0, Number.isFinite(smoothingScale) ? smoothingScale : 1));
+  if (pts.length === 2 || smoothing === 'sharp' || scale <= 0) {
     return pts
       .map((pt, i) => `${i === 0 ? 'M' : 'L'} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`)
       .join(' ');
   }
 
-  const ratio = smoothing === 'balanced' ? 0.24 : 0.38;
-  const maxCornerPx = smoothing === 'balanced' ? 36 : 64;
+  const ratio = (smoothing === 'balanced' ? 0.24 : 0.38) * scale;
+  const maxCornerPx = (smoothing === 'balanced' ? 36 : 64) * scale;
 
   const commands: string[] = [`M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`];
 
@@ -76,11 +122,32 @@ export function buildRouteSvgPath(
       continue;
     }
 
-    const trim = Math.min(len1 * ratio, len2 * ratio, maxCornerPx);
-    const startX = curr.x + (v1x / len1) * trim;
-    const startY = curr.y + (v1y / len1) * trim;
-    const endX = curr.x + (v2x / len2) * trim;
-    const endY = curr.y + (v2y / len2) * trim;
+    const u1x = v1x / len1;
+    const u1y = v1y / len1;
+    const u2x = v2x / len2;
+    const u2y = v2y / len2;
+    const cosTheta = Math.min(1, Math.max(-1, u1x * u2x + u1y * u2y));
+    const theta = Math.acos(cosTheta);
+
+    // Near-collinear or extreme hairpin (< ~5°): emit sharp vertex without wobble
+    if (theta < 0.087 || theta > Math.PI - 0.035) {
+      commands.push(`L ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`);
+      continue;
+    }
+
+    // Full rounding for right/obtuse turns (>= 90°); progressively tighter for acute turns (< 90°)
+    const angleScale = Math.min(1, Math.sin(theta / 2) / Math.SQRT1_2);
+    const trim = Math.min(len1 * ratio, len2 * ratio, maxCornerPx) * angleScale;
+
+    if (trim < 1.5) {
+      commands.push(`L ${curr.x.toFixed(1)} ${curr.y.toFixed(1)}`);
+      continue;
+    }
+
+    const startX = curr.x + u1x * trim;
+    const startY = curr.y + u1y * trim;
+    const endX = curr.x + u2x * trim;
+    const endY = curr.y + u2y * trim;
 
     commands.push(`L ${startX.toFixed(1)} ${startY.toFixed(1)}`);
     commands.push(
