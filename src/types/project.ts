@@ -1,4 +1,5 @@
 import type { EntityId, GeoPoint, ISODateString, MediaAsset, SeoMeta } from './common';
+import type { LocationLandmark } from './location';
 
 export type ProjectStatus = 'upcoming' | 'ongoing' | 'ready' | 'completed' | 'archived';
 
@@ -22,6 +23,16 @@ export interface ProjectHighlight {
   readonly note?: string;
 }
 
+export interface ProjectStatItem {
+  readonly id: string;
+  readonly target: number;
+  readonly decimals?: number;
+  readonly prefix?: string;
+  readonly suffix: string;
+  readonly label: string;
+  readonly detail?: string;
+}
+
 export interface ProjectAmenity {
   readonly id: EntityId;
   readonly name: string;
@@ -43,6 +54,35 @@ export interface ProjectRegistration {
   readonly reraNumber: string;
 }
 
+export interface ProjectShowcase {
+  readonly eyebrow: string;
+  readonly headline: string;
+  readonly body: string;
+  readonly image: MediaAsset;
+  readonly callouts: ReadonlyArray<{
+    readonly id: string;
+    readonly label: string;
+    readonly value: string;
+  }>;
+}
+
+export interface ProjectMasterplanPreview {
+  readonly title: string;
+  readonly subtitle: string;
+  readonly image: MediaAsset;
+  readonly downloadUrl?: string;
+  readonly downloadFileName?: string;
+  readonly downloadLabel?: string;
+  readonly notes?: readonly string[];
+}
+
+export interface ProjectLocationInfo {
+  readonly addressLine: string;
+  readonly corridorSummary: string;
+  readonly mapPlaceholderNote: string;
+  readonly landmarks: readonly LocationLandmark[];
+}
+
 /**
  * Core data-driven contract for an independent project microsite.
  * UI components consume this schema rather than hardcoding project copy.
@@ -53,6 +93,7 @@ export interface ProjectRecord {
   readonly name: string;
   readonly subtitle: string;
   readonly summary: string;
+  readonly overviewParagraphs?: readonly string[];
   readonly category: ProjectCategory;
   readonly status: ProjectStatus;
   readonly locationLabel: string;
@@ -66,11 +107,16 @@ export interface ProjectRecord {
   readonly brochureAsset?: MediaAsset;
   readonly gallery: readonly MediaAsset[];
   readonly highlights: readonly ProjectHighlight[];
+  readonly stats?: readonly ProjectStatItem[];
+  readonly showcase?: ProjectShowcase;
   readonly amenities: readonly ProjectAmenity[];
   readonly specifications: readonly ProjectSpecification[];
+  readonly masterplanPreview?: ProjectMasterplanPreview;
+  readonly location?: ProjectLocationInfo;
   readonly theme?: ProjectTheme;
   readonly seo: SeoMeta;
   readonly published: boolean;
   readonly updatedAt: ISODateString;
   readonly isDemoData?: boolean;
+  readonly featured?: boolean;
 }

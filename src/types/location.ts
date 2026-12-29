@@ -1,4 +1,4 @@
-import type { EntityId, GeoPoint } from './common';
+import type { EntityId, GeoPoint, ISODateString } from './common';
 
 export type LandmarkCategory =
   | 'connectivity'
@@ -21,10 +21,11 @@ export interface LocationLandmark {
 
 export interface LocationProfile {
   readonly projectId: EntityId;
-  readonly center: GeoPoint;
+  readonly center?: GeoPoint;
   readonly addressLine: string;
   readonly zoomLevel: number;
   readonly landmarks: readonly LocationLandmark[];
   readonly directionsUrl?: string;
   readonly isDemoData?: boolean;
+  readonly updatedAt?: ISODateString;
 }

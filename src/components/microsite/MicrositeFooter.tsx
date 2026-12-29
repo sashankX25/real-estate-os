@@ -1,0 +1,107 @@
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Landmark } from 'lucide-react';
+import { Badge } from '@/components/ui/Badge';
+import { Container } from '@/components/ui/Container';
+import { Divider } from '@/components/ui/Divider';
+import { ROUTES } from '@/config/routes';
+import type { MicrositeNavLink } from './MicrositeHeader';
+import type { CompanyProfile, ProjectRecord } from '@/types';
+
+export interface MicrositeFooterProps {
+  readonly project: ProjectRecord;
+  readonly company: CompanyProfile;
+  readonly navItems: readonly MicrositeNavLink[];
+}
+
+export function MicrositeFooter({ project, company, navItems }: MicrositeFooterProps) {
+  const year = new Date().getFullYear();
+
+  return (
+    <footer className="bg-surface-deep text-ink-inverse">
+      <Container className="py-16 sm:py-20">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
+          <div className="md:col-span-5">
+            <a href="#top" className="inline-flex items-center gap-3 text-ink-inverse">
+              <span className="flex h-10 w-10 items-center justify-center rounded-sm border border-ink-inverse/25 bg-ink-inverse/5">
+                <Landmark className="h-4 w-4 text-accent-soft" aria-hidden="true" />
+              </span>
+              <span className="font-display text-2xl font-semibold tracking-[0.01em]">
+                {project.name}
+              </span>
+            </a>
+            <p className="mt-4 max-w-sm text-sm leading-relaxed text-ink-inverse-muted">
+              {project.subtitle}
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {project.isDemoData ? (
+                <Badge
+                  tone="neutral"
+                  className="border-ink-inverse/20 bg-ink-inverse/5 text-ink-inverse-muted"
+                >
+                  Fictional Demo Microsite
+                </Badge>
+              ) : null}
+            </div>
+          </div>
+
+          <div className="md:col-span-3">
+            <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-inverse-muted">
+              Sections
+            </h2>
+            <ul className="mt-5 space-y-2.5 text-sm">
+              {navItems.map((item) => (
+                <li key={item.href}>
+                  <a
+                    href={item.href}
+                    className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                  >
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+              <li>
+                <a
+                  href="#enquire"
+                  className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                >
+                  Enquire
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div className="md:col-span-4">
+            <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-inverse-muted">
+              Developer &amp; Disclosures
+            </h2>
+            <p className="mt-4 text-sm text-ink-inverse/85">{company.legalName}</p>
+            {project.registrations.map((reg) => (
+              <p key={reg.reraNumber} className="mt-2 font-mono text-[11px] text-ink-inverse-muted">
+                {reg.label}: {reg.reraNumber}
+              </p>
+            ))}
+
+            <Link
+              to={ROUTES.root}
+              className="mt-6 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-accent-soft transition-colors hover:text-ink-inverse"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Return to {company.brandName}</span>
+            </Link>
+          </div>
+        </div>
+
+        <Divider tone="inverse" className="my-10" />
+
+        <div className="flex flex-col gap-3 text-xs text-ink-inverse-muted sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            © {year} {project.name} · {company.brandName}
+          </p>
+          <p className="font-mono text-[11px]">
+            Illustrative demo project — not an actual real estate offering.
+          </p>
+        </div>
+      </Container>
+    </footer>
+  );
+}

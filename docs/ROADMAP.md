@@ -13,9 +13,9 @@
 - Cohesive local WebP architectural imagery, sticky header + mobile drawer, parallax hero, philosophy, animated stats, demo portfolio cards + preview modal, expertise, deep-forest editorial showcase, validated demo enquiry form, and footer.
 - GSAP ScrollTrigger scroll choreography and Framer Motion micro-interactions with reduced-motion degradation.
 
-## Phase 2 — Dynamic Project Microsite Engine
-- Route-driven microsites at `/projects/:projectSlug` using `MicrositeShell` and per-project themes.
-- Highlights, gallery, amenities, layered specifications, pricing, RERA disclosure, brochure download, and enquiry capture.
+## Phase 2 — Dynamic Project Microsite Engine (Completed)
+- Reusable data-driven microsite template at `/projects/:projectSlug` composing sticky nav, hero, overview/highlights, animated stats, showcase, amenities carousel, categorized specifications, gallery lightbox, location/connectivity list with Phase 3 map slot, static masterplan preview with real WebP download, preselected enquiry form, and footer.
+- Added fictional flagship demo project **The Sylvan Grove** (`sylvan-grove-estates`) and linked all corporate homepage project cards to working microsite routes.
 
 ## Phase 3 — Interactive SVG Masterplan & Location Maps
 - Pan/zoom interactive SVG masterplan viewer with plot status filtering and unit detail drawer.

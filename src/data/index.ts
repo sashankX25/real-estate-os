@@ -11,3 +11,4 @@ export {
   SHOWCASE_CONTENT,
 } from './corporate';
 export type { AnimatedStat, ExpertiseItem, NavItem, ShowcaseHighlight } from './corporate';
+export { DEMO_FLAGSHIP_PROJECT, getProjectBySlug, MICROSITE_PROJECTS } from './microsites';
