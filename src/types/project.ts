@@ -1,5 +1,6 @@
 import type { EntityId, GeoPoint, ISODateString, MediaAsset, SeoMeta } from './common';
 import type { LocationLandmark } from './location';
+import type { MasterplanInteractiveConfig } from './masterplan';
 
 export type ProjectStatus = 'upcoming' | 'ongoing' | 'ready' | 'completed' | 'archived';
 
@@ -112,6 +113,7 @@ export interface ProjectRecord {
   readonly amenities: readonly ProjectAmenity[];
   readonly specifications: readonly ProjectSpecification[];
   readonly masterplanPreview?: ProjectMasterplanPreview;
+  readonly masterplanInteractive?: MasterplanInteractiveConfig;
   readonly location?: ProjectLocationInfo;
   readonly theme?: ProjectTheme;
   readonly seo: SeoMeta;

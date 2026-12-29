@@ -30,6 +30,8 @@ npm run build      # Typecheck + production bundle to dist/
 npm run preview    # Preview production bundle locally
 ```
 
+During local development (`npm run dev`), the prototype SVG marker editor is available at `/dev/masterplan-editor` (excluded from production builds via `import.meta.env.DEV`).
+
 Copy `.env.example` to `.env` if configuring environment values later. Never commit secrets.
 
 ## Folder Structure

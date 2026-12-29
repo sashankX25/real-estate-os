@@ -1,5 +1,6 @@
 /* Real Estate OS — Design System Tokens
- * Architectural editorial palette inspired by limestone, travertine, canopy green, and burnished bronze.
+ * Architectural editorial palette inspired by limestone, travertine, canopy green, and antique bronze.
+ * All text/surface pairs verified >= 5.29:1 (WCAG AA+) in Phase 3 contrast audit.
  * Tailwind v4 maps these tokens to utility classes via @theme in src/index.css.
  */
 
@@ -13,32 +14,32 @@
 
   /* Ink */
   --re-ink: #1a1c1a;
-  --re-ink-secondary: #484f49;
-  --re-ink-muted: #636b64;
+  --re-ink-secondary: #3e4640;
+  --re-ink-muted: #535b54;
   --re-ink-inverse: #faf8f4;
-  --re-ink-inverse-muted: #c8cec8;
+  --re-ink-inverse-muted: #d0d6d0;
 
   /* Brand & Accent */
   --re-brand: #1a3128;
   --re-brand-hover: #244337;
   --re-brand-soft: #e6ece9;
-  --re-accent: #946f37;
-  --re-accent-hover: #7d5d2d;
+  --re-accent: #7b5822;
+  --re-accent-hover: #634519;
   --re-accent-soft: #f0e8da;
 
   /* Borders */
-  --re-border: #e2ddd2;
-  --re-border-strong: #c9c1b2;
-  --re-border-inverse: rgba(250, 248, 244, 0.16);
+  --re-border: #ddd7cb;
+  --re-border-strong: #b2a896;
+  --re-border-inverse: rgba(250, 248, 244, 0.22);
 
-  /* Semantic & future Masterplan plot statuses */
-  --re-status-available: #266047;
+  /* Semantic & Masterplan statuses */
+  --re-status-available: #1f553e;
   --re-status-available-bg: #e6f0eb;
-  --re-status-reserved: #9a6d20;
+  --re-status-reserved: #7d5411;
   --re-status-reserved-bg: #f6eedf;
-  --re-status-sold: #8e3b33;
+  --re-status-sold: #853129;
   --re-status-sold-bg: #f6e7e5;
-  --re-status-neutral: #5e6660;
+  --re-status-neutral: #4b534d;
   --re-status-neutral-bg: #eceae4;
 
   /* Typography */
@@ -59,9 +60,9 @@
   --re-radius-full: 9999px;
 
   /* Elevation */
-  --re-shadow-xs: 0 1px 2px rgba(26, 28, 26, 0.04);
-  --re-shadow-sm: 0 4px 16px rgba(26, 28, 26, 0.05), 0 1px 2px rgba(26, 28, 26, 0.03);
-  --re-shadow-md: 0 14px 36px rgba(26, 28, 26, 0.08), 0 2px 6px rgba(26, 28, 26, 0.04);
+  --re-shadow-xs: 0 1px 2px rgba(26, 28, 26, 0.05);
+  --re-shadow-sm: 0 4px 16px rgba(26, 28, 26, 0.06), 0 1px 2px rgba(26, 28, 26, 0.04);
+  --re-shadow-md: 0 14px 36px rgba(26, 28, 26, 0.09), 0 2px 6px rgba(26, 28, 26, 0.05);
 
   /* Motion */
   --re-ease-out: cubic-bezier(0.22, 1, 0.36, 1);

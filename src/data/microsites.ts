@@ -11,6 +11,10 @@ import masterplanRenderImg from '@/assets/images/masterplan_render_demo.webp';
 import clubhouseLoungeImg from '@/assets/images/amenity_clubhouse_lounge.webp';
 import parkTrailImg from '@/assets/images/amenity_park_trail.webp';
 import amphitheatreImg from '@/assets/images/amenity_amphitheatre.webp';
+import {
+  MEADOWS_INTERACTIVE_MASTERPLAN,
+  SYLVAN_GROVE_INTERACTIVE_MASTERPLAN,
+} from './masterplan';
 
 /**
  * FLAGSHIP FICTIONAL DEMO PROJECT — Phase 2.
@@ -282,9 +286,10 @@ export const DEMO_FLAGSHIP_PROJECT: ProjectRecord = {
     downloadLabel: 'Download Concept Plan (WebP)',
     notes: [
       'Illustrative artwork only — not to scale and not an approved municipal layout.',
-      'Interactive plot-level SVG markers and availability filters are scheduled for Phase 3.',
+      'Interactive plot-level SVG markers and availability filters are active in Phase 3.',
     ],
   },
+  masterplanInteractive: SYLVAN_GROVE_INTERACTIVE_MASTERPLAN,
   location: {
     addressLine: 'Sector Placeholder, Fictional East Growth Corridor (Demo Address)',
     corridorSummary:
@@ -349,12 +354,13 @@ function buildStandardMicrosites(): ProjectRecord[] {
       ],
       masterplanPreview: {
         title: 'Concept Masterplan Preview',
-        subtitle: 'Static illustrative preview — interactive plot map arrives in Phase 3.',
+        subtitle: 'Static illustrative preview — interactive SVG overlay enabled below.',
         image: { id: 'tm-mp', url: masterplanRenderImg, alt: 'Concept estate masterplan render', width: 1344, height: 756, kind: 'image' },
         downloadUrl: '/downloads/the-meadows-masterplan-demo.webp',
         downloadFileName: 'the-meadows-masterplan-demo.webp',
         downloadLabel: 'Download Concept Plan (WebP)',
       },
+      masterplanInteractive: MEADOWS_INTERACTIVE_MASTERPLAN,
       location: {
         addressLine: 'Placeholder Avenue, East Growth Corridor (Demo)',
         corridorSummary: 'Illustrative proximity matrix for demonstration only.',

@@ -1,6 +1,7 @@
 import { type CSSProperties, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
+import { MasterplanViewer } from '@/components/masterplan';
 import {
   AmenitiesCarousel,
   GalleryLightboxSection,
@@ -43,7 +44,9 @@ export function ProjectMicrositePage() {
     if (project.specifications.length > 0) links.push({ label: 'Specs', href: '#specifications' });
     if (project.gallery.length > 0) links.push({ label: 'Gallery', href: '#gallery' });
     if (project.location) links.push({ label: 'Location', href: '#location' });
-    if (project.masterplanPreview) links.push({ label: 'Masterplan', href: '#masterplan' });
+    if (project.masterplanInteractive || project.masterplanPreview) {
+      links.push({ label: 'Masterplan', href: '#masterplan' });
+    }
     return links;
   }, [project]);
 
@@ -140,7 +143,9 @@ export function ProjectMicrositePage() {
           />
         ) : null}
 
-        {project.masterplanPreview ? (
+        {project.masterplanInteractive ? (
+          <MasterplanViewer config={project.masterplanInteractive} />
+        ) : project.masterplanPreview ? (
           <MasterplanPreviewSection masterplan={project.masterplanPreview} />
         ) : null}
 

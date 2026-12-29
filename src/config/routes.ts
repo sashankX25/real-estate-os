@@ -22,4 +22,7 @@ export const ROUTES = {
   admin: {
     root: '/admin',
   },
+  dev: {
+    masterplanEditor: '/dev/masterplan-editor',
+  },
 } as const;

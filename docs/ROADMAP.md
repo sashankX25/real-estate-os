@@ -17,10 +17,10 @@
 - Reusable data-driven microsite template at `/projects/:projectSlug` composing sticky nav, hero, overview/highlights, animated stats, showcase, amenities carousel, categorized specifications, gallery lightbox, location/connectivity list with Phase 3 map slot, static masterplan preview with real WebP download, preselected enquiry form, and footer.
 - Added fictional flagship demo project **The Sylvan Grove** (`sylvan-grove-estates`) and linked all corporate homepage project cards to working microsite routes.
 
-## Phase 3 — Interactive SVG Masterplan & Location Maps
-- Pan/zoom interactive SVG masterplan viewer with plot status filtering and unit detail drawer.
-- Masterplan editor for mapping SVG geometry to unit inventory records.
-- Interactive location map with categorized landmarks, distances, and drive-time filters.
+## Phase 3 — Interactive Masterplan Engine (Completed)
+- Reusable zoomable/pannable SVG overlay `MasterplanViewer` with normalized `(0..1)` coordinates, category filters (`towers`, `villas`, `clubhouse`, `amenities`, `entrance`, `facilities`), legend, keyboard/touch/mouse support, and detail panel.
+- Local-only `MasterplanEditor` prototype mounted strictly in dev mode at `/dev/masterplan-editor` supporting add, edit, delete, direct drag repositioning, public preview toggle, and validated JSON import/export.
+- WCAG AA+ contrast refinement across accent, muted ink, border, and semantic status tokens (all verified `>= 5.29:1`). Interactive location map remains deferred.
 
 ## Phase 4 — Supabase Backend Integration
 - Install `@supabase/supabase-js`, create SQL migrations with RLS policies, Auth, and Storage buckets.

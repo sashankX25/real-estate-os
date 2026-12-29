@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { ROUTES } from '@/config';
 import { AppShell } from '@/layouts';
+import { ScrollTrigger } from '@/lib/motion';
 import {
   CorporateHomePage,
   HealthHomePage,
@@ -10,7 +11,13 @@ import {
   ProjectMicrositePage,
 } from '@/pages';
 
-import { ScrollTrigger } from '@/lib/motion';
+const DevMasterplanEditorPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/MasterplanEditorPage').then((mod) => ({
+        default: mod.MasterplanEditorPage,
+      })),
+    )
+  : null;
 
 function ScrollToTopOnRouteChange() {
   const { pathname, hash } = useLocation();
@@ -49,6 +56,24 @@ export function App() {
               </AppShell>
             }
           />
+          {DevMasterplanEditorPage ? (
+            <Route
+              path={ROUTES.dev.masterplanEditor}
+              element={
+                <AppShell>
+                  <Suspense
+                    fallback={
+                      <div className="p-12 text-center font-mono text-xs text-ink-muted">
+                        Loading masterplan editor prototype…
+                      </div>
+                    }
+                  >
+                    <DevMasterplanEditorPage />
+                  </Suspense>
+                </AppShell>
+              }
+            />
+          ) : null}
           <Route
             path="*"
             element={

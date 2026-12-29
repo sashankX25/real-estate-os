@@ -12,8 +12,8 @@ export interface SiteMeta {
 export const siteMeta: SiteMeta = {
   name: appEnv.appName,
   tagline: 'Reusable platform foundation for residential & plotted developments.',
-  version: '0.2.0',
-  phase: 'Phase 2',
-  phaseLabel: 'Project Microsites',
+  version: '0.3.0',
+  phase: 'Phase 3',
+  phaseLabel: 'Interactive Masterplan',
   modeLabel: appEnv.dataSource === 'demo' ? 'Local Demo Mode' : 'Configured',
 };

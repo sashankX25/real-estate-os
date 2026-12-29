@@ -11,20 +11,20 @@ Architectural, editorial visual language inspired by natural limestone, traverti
 | Surface Muted | `--re-surface-muted` | `#F2EFE8` | Alternating editorial section bands |
 | Surface Deep | `--re-surface-deep` | `#15251F` | High-contrast dark bands / footer |
 | Primary Brand | `--re-brand` | `#1A3128` | Buttons, logo mark, key headings/accents |
-| Accent | `--re-accent` | `#946F37` | Overlines, focus outlines, subtle highlights |
-| Ink | `--re-ink` | `#1A1C1A` | Primary copy |
-| Ink Secondary | `--re-ink-secondary` | `#484F49` | Supporting prose |
-| Ink Muted | `--re-ink-muted` | `#636B64` | Captions and metadata |
-| Border | `--re-border` | `#E2DDD2` | Structural hairline dividers |
+| Accent | `--re-accent` | `#7B5822` | Antique bronze overlines, focus outlines (`6.07:1` on canvas, `5.61:1` on muted) |
+| Ink | `--re-ink` | `#1A1C1A` | Primary copy (`16.16:1` on canvas) |
+| Ink Secondary | `--re-ink-secondary` | `#3E4640` | Supporting prose (`9.19:1` on canvas) |
+| Ink Muted | `--re-ink-muted` | `#535B54` | Captions and metadata (`6.62:1` on canvas) |
+| Border | `--re-border` | `#DDD7CB` | Structural hairline dividers |
 
 ### Masterplan Semantic Statuses
 
 | Status | Token | Hex | Soft Background |
 | --- | --- | --- | --- |
-| Available | `--re-status-available` | `#266047` | `#E6F0EB` |
-| Reserved | `--re-status-reserved` | `#9A6D20` | `#F6EEDF` |
-| Sold | `--re-status-sold` | `#8E3B33` | `#F6E7E5` |
-| Blocked / Neutral | `--re-status-neutral` | `#5E6660` | `#ECEAE4` |
+| Available | `--re-status-available` | `#1F553E` | `#E6F0EB` (`7.43:1`) |
+| Reserved | `--re-status-reserved` | `#7D5411` | `#F6EEDF` (`5.79:1`) |
+| Sold | `--re-status-sold` | `#853129` | `#F6E7E5` (`7.08:1`) |
+| Blocked / Neutral | `--re-status-neutral` | `#4B534D` | `#ECEAE4` (`6.60:1`) |
 
 ## Typography
 
