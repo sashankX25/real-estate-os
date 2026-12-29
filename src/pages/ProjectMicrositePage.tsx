@@ -163,6 +163,7 @@ export function ProjectMicrositePage() {
         {project.location ? (
           <LocationConnectivitySection
             location={project.location}
+            projectName={project.name}
             isDemoData={project.isDemoData}
           />
         ) : null}

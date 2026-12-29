@@ -1,5 +1,5 @@
 import type { EntityId, GeoPoint, ISODateString, MediaAsset, SeoMeta } from './common';
-import type { LocationLandmark } from './location';
+import type { ConnectivityMapConfig, LocationLandmark } from './location';
 import type { MasterplanInteractiveConfig } from './masterplan';
 
 export type ProjectStatus = 'upcoming' | 'ongoing' | 'ready' | 'completed' | 'archived';
@@ -82,6 +82,7 @@ export interface ProjectLocationInfo {
   readonly corridorSummary: string;
   readonly mapPlaceholderNote: string;
   readonly landmarks: readonly LocationLandmark[];
+  readonly connectivityMap?: ConnectivityMapConfig;
 }
 
 export interface ProjectHighlightsSectionData {

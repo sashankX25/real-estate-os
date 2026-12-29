@@ -15,6 +15,10 @@ import {
   MEADOWS_INTERACTIVE_MASTERPLAN,
   SYLVAN_GROVE_INTERACTIVE_MASTERPLAN,
 } from './masterplan';
+import {
+  SYLVAN_GROVE_CONNECTIVITY_MAP,
+  SYLVAN_GROVE_DEMO_LANDMARKS,
+} from './connectivity';
 
 /**
  * FLAGSHIP FICTIONAL DEMO PROJECT — Phase 2.
@@ -316,21 +320,11 @@ export const DEMO_FLAGSHIP_PROJECT: ProjectRecord = {
   location: {
     addressLine: 'Sector Placeholder, Fictional East Growth Corridor (Demo Address)',
     corridorSummary:
-      'Representative connectivity matrix showing how transit nodes, employment zones, schools, healthcare, and retail landmarks are organized once real GIS data is linked.',
+      'Explore the illustrative schematic map to inspect how transit links, industrial belts, schools, healthcare, retail, and future growth drivers connect around the project.',
     mapPlaceholderNote:
-      'Interactive location map integration is intentionally deferred to Phase 3. No paid map API or invented real coordinates are used here.',
-    landmarks: [
-      { id: 'lm-1', projectId: 'demo-sylvan-grove', name: 'Regional Expressway Ramp (Demo)', category: 'connectivity', distanceKm: 1.8, driveTimeMinutes: 6 },
-      { id: 'lm-2', projectId: 'demo-sylvan-grove', name: 'Suburban Rail Station (Demo)', category: 'connectivity', distanceKm: 4.5, driveTimeMinutes: 12 },
-      { id: 'lm-3', projectId: 'demo-sylvan-grove', name: 'International Airport Corridor (Demo)', category: 'connectivity', distanceKm: 42, driveTimeMinutes: 55 },
-      { id: 'lm-4', projectId: 'demo-sylvan-grove', name: 'East Industrial Park (Demo)', category: 'employment', distanceKm: 6.2, driveTimeMinutes: 14 },
-      { id: 'lm-5', projectId: 'demo-sylvan-grove', name: 'Technology Business Zone (Demo)', category: 'employment', distanceKm: 24, driveTimeMinutes: 42 },
-      { id: 'lm-6', projectId: 'demo-sylvan-grove', name: 'International Day School (Demo)', category: 'education', distanceKm: 5.0, driveTimeMinutes: 13 },
-      { id: 'lm-7', projectId: 'demo-sylvan-grove', name: 'Engineering University Campus (Demo)', category: 'education', distanceKm: 9.4, driveTimeMinutes: 20 },
-      { id: 'lm-8', projectId: 'demo-sylvan-grove', name: 'Multi-Speciality Hospital (Demo)', category: 'healthcare', distanceKm: 7.5, driveTimeMinutes: 18 },
-      { id: 'lm-9', projectId: 'demo-sylvan-grove', name: 'Neighbourhood Retail Arcade (Demo)', category: 'retail', distanceKm: 3.8, driveTimeMinutes: 10 },
-      { id: 'lm-10', projectId: 'demo-sylvan-grove', name: 'Planned Ring Road Extension (Demo)', category: 'growth-driver', distanceKm: 14, driveTimeMinutes: 25 },
-    ],
+      'Illustrative schematic SVG map only — no paid map APIs, real coordinates, or actual drive times are used.',
+    landmarks: SYLVAN_GROVE_DEMO_LANDMARKS,
+    connectivityMap: SYLVAN_GROVE_CONNECTIVITY_MAP,
   },
   seo: {
     title: 'The Sylvan Grove (Demo Microsite) — Real Estate OS',
@@ -424,7 +418,7 @@ function buildStandardMicrosites(): ProjectRecord[] {
       location: {
         addressLine: 'Placeholder Sector, North Airport Belt (Demo)',
         corridorSummary: 'Illustrative villa enclave connectivity summary.',
-        mapPlaceholderNote: 'Interactive map integration deferred to Phase 3.',
+        mapPlaceholderNote: 'Illustrative schematic SVG map only — no paid map APIs, real coordinates, or actual drive times.',
         landmarks: [
           { id: 'cv-l1', projectId: 'demo-stone-courtyard', name: 'Airport Arterial Road (Demo)', category: 'connectivity', distanceKm: 11, driveTimeMinutes: 19 },
           { id: 'cv-l2', projectId: 'demo-stone-courtyard', name: 'Medical Centre (Demo)', category: 'healthcare', distanceKm: 5.5, driveTimeMinutes: 14 },
@@ -459,7 +453,7 @@ function buildStandardMicrosites(): ProjectRecord[] {
       location: {
         addressLine: 'Placeholder Park Road, Central District (Demo)',
         corridorSummary: 'Illustrative urban connectivity placeholder.',
-        mapPlaceholderNote: 'Interactive map integration deferred to Phase 3.',
+        mapPlaceholderNote: 'Illustrative schematic SVG map only — no paid map APIs, real coordinates, or actual drive times.',
         landmarks: [
           { id: 'ct-l1', projectId: 'demo-canopy-residences', name: 'Metro Station (Demo)', category: 'connectivity', distanceKm: 1.4, driveTimeMinutes: 6 },
           { id: 'ct-l2', projectId: 'demo-canopy-residences', name: 'City Park (Demo)', category: 'growth-driver', distanceKm: 0.9, driveTimeMinutes: 4 },
@@ -492,7 +486,7 @@ function buildStandardMicrosites(): ProjectRecord[] {
       location: {
         addressLine: 'Placeholder Tech Avenue, South Corridor (Demo)',
         corridorSummary: 'Illustrative commercial corridor connectivity summary.',
-        mapPlaceholderNote: 'Interactive map integration deferred to Phase 3.',
+        mapPlaceholderNote: 'Illustrative schematic SVG map only — no paid map APIs, real coordinates, or actual drive times.',
         landmarks: [
           { id: 'tp-l1', projectId: 'demo-travertine-pavilion', name: 'Transit Interchange (Demo)', category: 'connectivity', distanceKm: 2.1, driveTimeMinutes: 8 },
           { id: 'tp-l2', projectId: 'demo-travertine-pavilion', name: 'Tech Cluster (Demo)', category: 'employment', distanceKm: 1.5, driveTimeMinutes: 5 },

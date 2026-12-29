@@ -21,3 +21,13 @@ export {
   SYLVAN_GROVE_INTERACTIVE_MASTERPLAN,
 } from './masterplan';
 export type { MarkerCategoryStyle } from './masterplan';
+export {
+  LANDMARK_CATEGORY_META,
+  LANDMARK_CATEGORY_ORDER,
+  resolveLandmarkPosition,
+  resolveRoutePath,
+  SCHEMATIC_VIEWBOX,
+  SYLVAN_GROVE_CONNECTIVITY_MAP,
+  SYLVAN_GROVE_DEMO_LANDMARKS,
+} from './connectivity';
+export type { LandmarkCategoryMeta } from './connectivity';

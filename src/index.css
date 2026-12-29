@@ -84,6 +84,21 @@
   }
 }
 
+@keyframes re-draw-route {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.re-route-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: re-draw-route 780ms var(--re-ease-out) both;
+}
+
 /* Global reduced-motion respect across CSS animations, transitions, and smooth scroll */
 @media (prefers-reduced-motion: reduce) {
   html {
