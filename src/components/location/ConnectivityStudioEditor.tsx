@@ -66,10 +66,78 @@ import type {
   RouteSmoothingMode,
   SchematicPoint,
 } from '@/types';
+import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { ConnectivityAccordion } from './ConnectivityAccordion';
 import { ConnectivityArtworkLayer } from './ConnectivityArtworkLayer';
 import { ConnectivitySvgMap } from './ConnectivitySvgMap';
 import { LANDMARK_ICON_OPTIONS } from './landmarkIcons';
+import { useConnectivityTour } from './useConnectivityTour';
+
+function StudioLivePreview({
+  mapConfig,
+  landmarks,
+  isDemoData,
+  replayKey,
+}: {
+  readonly mapConfig: ReturnType<typeof studioDocumentToMapConfig>;
+  readonly landmarks: ReturnType<typeof studioDocumentToLandmarks>;
+  readonly isDemoData: boolean;
+  readonly replayKey: number;
+}) {
+  const reducedMotion = useReducedMotion();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const tour = useConnectivityTour({
+    landmarks,
+    intervalMs: 4500,
+    reducedMotion,
+    containerRef,
+    autoStart: true,
+  });
+  const expandedCategories = useMemo(
+    () => (tour.expandedCategory ? [tour.expandedCategory] : []),
+    [tour.expandedCategory],
+  );
+  const baseLandmarkId = tour.lockedLandmarkId ?? tour.tourSequence[tour.tourIndex]?.id ?? null;
+
+  return (
+    <div
+      ref={containerRef}
+      className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.72fr)_minmax(310px,0.92fr)] lg:items-start"
+    >
+      <ConnectivitySvgMap
+        mapConfig={mapConfig}
+        landmarks={tour.tourSequence}
+        selectedLandmarkId={baseLandmarkId}
+        hoveredLandmarkId={tour.hoveredLandmarkId}
+        selectionMode={tour.mode}
+        onSelectLandmark={tour.selectLandmark}
+        onHoverLandmark={tour.hoverLandmark}
+        onUnlockAndResume={tour.clearLockAndResume}
+        isDemoData={isDemoData}
+        replayKey={replayKey}
+      />
+      <ConnectivityAccordion
+        landmarks={tour.tourSequence}
+        expandedCategories={expandedCategories}
+        onToggleCategory={tour.toggleCategory}
+        selectedLandmarkId={baseLandmarkId}
+        hoveredLandmarkId={tour.hoveredLandmarkId}
+        onSelectLandmark={tour.selectLandmark}
+        onHoverLandmark={tour.hoverLandmark}
+        tourControls={{
+          isPlaying: tour.isPlaying,
+          isEffectivePlaying: tour.isEffectivePlaying,
+          progress: tour.progress,
+          currentIndex: tour.tourIndex,
+          totalCount: tour.tourSequence.length,
+          mode: tour.mode,
+          onTogglePlayPause: tour.togglePlayPause,
+          onNext: tour.nextDestination,
+        }}
+      />
+    </div>
+  );
+}
 
 type StudioTab = 'artwork' | 'destinations' | 'routes' | 'preview';
 
@@ -117,14 +185,6 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   const [pastRoutes, setPastRoutes] = useState<Array<readonly ConnectivityRoute[]>>([]);
   const [futureRoutes, setFutureRoutes] = useState<Array<readonly ConnectivityRoute[]>>([]);
 
-  // Preview state
-  const [previewSelectedId, setPreviewSelectedId] = useState<string | null>(
-    initialLoaded.destinations[0]?.id ?? null,
-  );
-  const [previewHoveredId, setPreviewHoveredId] = useState<string | null>(null);
-  const [previewExpanded, setPreviewExpanded] = useState<readonly LandmarkCategory[]>([
-    initialLoaded.destinations[0]?.category ?? 'connectivity',
-  ]);
   const [replayKey, setReplayKey] = useState(0);
 
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -735,41 +795,12 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
               <span>Replay Route</span>
             </Button>
           </div>
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] lg:items-start">
-            <ConnectivitySvgMap
-              mapConfig={mapConfig}
-              landmarks={liveLandmarks}
-              selectedLandmarkId={previewSelectedId}
-              hoveredLandmarkId={previewHoveredId}
-              onSelectLandmark={(lm) => {
-                setPreviewSelectedId(lm?.id ?? null);
-                if (lm && !previewExpanded.includes(lm.category)) {
-                  setPreviewExpanded((prev) => [...prev, lm.category]);
-                }
-              }}
-              onHoverLandmark={(id) => setPreviewHoveredId(id)}
-              isDemoData={artwork.isDemoData}
-              replayKey={replayKey}
-            />
-            <ConnectivityAccordion
-              landmarks={liveLandmarks}
-              expandedCategories={previewExpanded}
-              onToggleCategory={(cat) =>
-                setPreviewExpanded((prev) =>
-                  prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat],
-                )
-              }
-              selectedLandmarkId={previewSelectedId}
-              hoveredLandmarkId={previewHoveredId}
-              onSelectLandmark={(lm) => {
-                setPreviewSelectedId(lm.id);
-                if (!previewExpanded.includes(lm.category)) {
-                  setPreviewExpanded((prev) => [...prev, lm.category]);
-                }
-              }}
-              onHoverLandmark={(id) => setPreviewHoveredId(id)}
-            />
-          </div>
+          <StudioLivePreview
+            mapConfig={mapConfig}
+            landmarks={liveLandmarks}
+            isDemoData={artwork.isDemoData}
+            replayKey={replayKey}
+          />
         </Surface>
       ) : (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">

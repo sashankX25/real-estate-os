@@ -1,7 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { MapPin, X } from 'lucide-react';
-import { ConnectivityAccordion, ConnectivitySvgMap } from '@/components/location';
+import {
+  ConnectivityAccordion,
+  ConnectivitySvgMap,
+  useConnectivityTour,
+} from '@/components/location';
 import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
@@ -16,7 +20,6 @@ import { hydrateArtworkFromStorage, loadStudioDocumentLocal } from '@/lib/connec
 import type {
   ConnectivityArtwork,
   ConnectivityMapConfig,
-  LandmarkCategory,
   LocationLandmark,
   ProjectLocationInfo,
 } from '@/types';
@@ -35,6 +38,7 @@ export function LocationConnectivitySection({
   isDemoData = true,
 }: LocationConnectivitySectionProps) {
   const reducedMotion = useReducedMotion();
+  const compositionRef = useRef<HTMLDivElement>(null);
 
   // Merge local Studio overrides (if saved in dev Studio) over default demo document.
   const studioOverride = useMemo(() => {
@@ -104,44 +108,15 @@ export function LocationConnectivitySection({
     };
   }, [studioOverride, hydratedArtwork, location.connectivityMap, projectName, isDemoData]);
 
-  const initialLandmark = effectiveLandmarks[0] ?? null;
+  // ONE shared state controller driving map, accordion, route, card, autoplay tour & hover preview.
+  const tour = useConnectivityTour({
+    landmarks: effectiveLandmarks,
+    intervalMs: 4500,
+    reducedMotion,
+    containerRef: compositionRef,
+  });
 
-  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string | null>(
-    initialLandmark?.id ?? null,
-  );
-  const [hoveredLandmarkId, setHoveredLandmarkId] = useState<string | null>(null);
-  const [expandedCategories, setExpandedCategories] = useState<readonly LandmarkCategory[]>(
-    initialLandmark ? [initialLandmark.category] : ['connectivity'],
-  );
   const [fullscreen, setFullscreen] = useState(false);
-
-  const handleSelectLandmark = useCallback((landmark: LocationLandmark | null) => {
-    if (!landmark) {
-      setSelectedLandmarkId(null);
-      return;
-    }
-    setSelectedLandmarkId(landmark.id);
-    setExpandedCategories((prev) =>
-      prev.includes(landmark.category) ? prev : [...prev, landmark.category],
-    );
-  }, []);
-
-  const handleHoverLandmark = useCallback((landmarkId: string | null) => {
-    setHoveredLandmarkId(landmarkId);
-    if (!landmarkId) return;
-    const match = effectiveLandmarks.find((l) => l.id === landmarkId);
-    if (match) {
-      setExpandedCategories((prev) =>
-        prev.includes(match.category) ? prev : [...prev, match.category],
-      );
-    }
-  }, [effectiveLandmarks]);
-
-  const handleToggleCategory = useCallback((category: LandmarkCategory) => {
-    setExpandedCategories((prev) =>
-      prev.includes(category) ? prev.filter((c) => c !== category) : [...prev, category],
-    );
-  }, []);
 
   useEffect(() => {
     if (!fullscreen) return;
@@ -158,6 +133,11 @@ export function LocationConnectivitySection({
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [fullscreen]);
+
+  const expandedCategories = useMemo(
+    () => (tour.expandedCategory ? [tour.expandedCategory] : []),
+    [tour.expandedCategory],
+  );
 
   return (
     <Section
@@ -191,30 +171,45 @@ export function LocationConnectivitySection({
           </p>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] lg:items-start">
+        <div
+          ref={compositionRef}
+          className="mt-10 grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.72fr)_minmax(310px,0.92fr)] lg:items-start"
+        >
           <ConnectivitySvgMap
             mapConfig={mapConfig}
-            landmarks={effectiveLandmarks}
-            selectedLandmarkId={selectedLandmarkId}
-            hoveredLandmarkId={hoveredLandmarkId}
-            onSelectLandmark={handleSelectLandmark}
-            onHoverLandmark={handleHoverLandmark}
+            landmarks={tour.tourSequence}
+            selectedLandmarkId={tour.lockedLandmarkId ?? tour.tourSequence[tour.tourIndex]?.id ?? null}
+            hoveredLandmarkId={tour.hoveredLandmarkId}
+            selectionMode={tour.mode}
+            onSelectLandmark={tour.selectLandmark}
+            onHoverLandmark={tour.hoverLandmark}
+            onUnlockAndResume={tour.clearLockAndResume}
             onToggleFullscreen={() => setFullscreen(true)}
             isDemoData={mapConfig.isDemoData}
           />
 
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             <ConnectivityAccordion
-              landmarks={effectiveLandmarks}
+              landmarks={tour.tourSequence}
               expandedCategories={expandedCategories}
-              onToggleCategory={handleToggleCategory}
-              selectedLandmarkId={selectedLandmarkId}
-              hoveredLandmarkId={hoveredLandmarkId}
-              onSelectLandmark={handleSelectLandmark}
-              onHoverLandmark={handleHoverLandmark}
+              onToggleCategory={tour.toggleCategory}
+              selectedLandmarkId={tour.lockedLandmarkId ?? tour.tourSequence[tour.tourIndex]?.id ?? null}
+              hoveredLandmarkId={tour.hoveredLandmarkId}
+              onSelectLandmark={tour.selectLandmark}
+              onHoverLandmark={tour.hoverLandmark}
+              tourControls={{
+                isPlaying: tour.isPlaying,
+                isEffectivePlaying: tour.isEffectivePlaying,
+                progress: tour.progress,
+                currentIndex: tour.tourIndex,
+                totalCount: tour.tourSequence.length,
+                mode: tour.mode,
+                onTogglePlayPause: tour.togglePlayPause,
+                onNext: tour.nextDestination,
+              }}
             />
 
-            <p className="font-mono text-[11px] leading-relaxed text-ink-muted">
+            <p className="font-mono text-[10.5px] leading-relaxed text-ink-muted">
               • {location.mapPlaceholderNote} Route curves are illustrative schematic styling, not
               exact road geometry; distances and drive times are admin-entered values, never
               computed from SVG geometry.
@@ -258,11 +253,13 @@ export function LocationConnectivitySection({
             <div className="min-h-0 flex-1">
               <ConnectivitySvgMap
                 mapConfig={mapConfig}
-                landmarks={effectiveLandmarks}
-                selectedLandmarkId={selectedLandmarkId}
-                hoveredLandmarkId={hoveredLandmarkId}
-                onSelectLandmark={handleSelectLandmark}
-                onHoverLandmark={handleHoverLandmark}
+                landmarks={tour.tourSequence}
+                selectedLandmarkId={tour.lockedLandmarkId ?? tour.tourSequence[tour.tourIndex]?.id ?? null}
+                hoveredLandmarkId={tour.hoveredLandmarkId}
+                selectionMode={tour.mode}
+                onSelectLandmark={tour.selectLandmark}
+                onHoverLandmark={tour.hoverLandmark}
+                onUnlockAndResume={tour.clearLockAndResume}
                 isFullscreen
                 onToggleFullscreen={() => setFullscreen(false)}
                 isDemoData={mapConfig.isDemoData}

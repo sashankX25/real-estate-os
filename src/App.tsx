@@ -27,6 +27,14 @@ const DevConnectivityStudioPage = import.meta.env.DEV
     )
   : null;
 
+const DevConnectivityStudioLoginPage = import.meta.env.DEV
+  ? lazy(() =>
+      import('@/pages/ConnectivityStudioLoginPage').then((mod) => ({
+        default: mod.ConnectivityStudioLoginPage,
+      })),
+    )
+  : null;
+
 function ScrollToTopOnRouteChange() {
   const { pathname, hash } = useLocation();
 
@@ -77,6 +85,24 @@ export function App() {
                     }
                   >
                     <DevMasterplanEditorPage />
+                  </Suspense>
+                </AppShell>
+              }
+            />
+          ) : null}
+          {DevConnectivityStudioLoginPage ? (
+            <Route
+              path={ROUTES.dev.connectivityStudioLogin}
+              element={
+                <AppShell>
+                  <Suspense
+                    fallback={
+                      <div className="p-12 text-center font-mono text-xs text-ink-muted">
+                        Loading development login…
+                      </div>
+                    }
+                  >
+                    <DevConnectivityStudioLoginPage />
                   </Suspense>
                 </AppShell>
               }
