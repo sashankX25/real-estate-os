@@ -6,6 +6,8 @@ export { Container } from './Container';
 export type { ContainerProps } from './Container';
 export { Divider } from './Divider';
 export type { DividerProps } from './Divider';
+export { LayeredImageCarousel } from './LayeredImageCarousel';
+export type { LayeredImageCarouselProps } from './LayeredImageCarousel';
 export { Section } from './Section';
 export type { SectionProps } from './Section';
 export { Surface } from './Surface';

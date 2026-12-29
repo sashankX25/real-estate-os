@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Container } from '@/components/ui/Container';
+import { LayeredImageCarousel } from '@/components/ui/LayeredImageCarousel';
 import { Section } from '@/components/ui/Section';
 import type { ShowcaseHighlight } from '@/data/corporate';
 import { gsap, withScrollMotion } from '@/lib/motion';
+import type { MediaAsset } from '@/types';
 
 export interface EditorialShowcaseSectionProps {
   readonly eyebrow: string;
@@ -14,6 +16,7 @@ export interface EditorialShowcaseSectionProps {
     readonly width: number;
     readonly height: number;
   };
+  readonly slides?: readonly MediaAsset[];
   readonly highlights: readonly ShowcaseHighlight[];
 }
 
@@ -22,12 +25,15 @@ export function EditorialShowcaseSection({
   headline,
   body,
   image,
+  slides,
   highlights,
 }: EditorialShowcaseSectionProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  const useStack = Boolean(slides && slides.length >= 3);
 
   useEffect(() => {
+    if (useStack) return;
     return withScrollMotion(wrapperRef.current, () => {
       if (!imageRef.current) return;
       gsap.fromTo(
@@ -46,7 +52,7 @@ export function EditorialShowcaseSection({
         },
       );
     });
-  }, []);
+  }, [useStack]);
 
   return (
     <Section id="showcase" tone="deep" spacing="spacious" className="scroll-mt-16 overflow-x-clip">
@@ -67,20 +73,31 @@ export function EditorialShowcaseSection({
             </div>
           </div>
 
-          <figure className="mt-12 overflow-hidden rounded-sm border border-border-inverse bg-brand/40">
-            <div className="aspect-[16/9] w-full overflow-hidden">
-              <img
-                ref={imageRef}
-                src={image.url}
-                alt={image.alt}
-                width={image.width}
-                height={image.height}
-                loading="lazy"
-                decoding="async"
-                className="h-full w-full object-cover object-center will-change-transform"
+          {useStack && slides ? (
+            <div className="mt-12">
+              <LayeredImageCarousel
+                slides={slides}
+                intervalMs={2000}
+                theme="dark"
+                ariaLabel="Architectural craft layered showcase"
               />
             </div>
-          </figure>
+          ) : (
+            <figure className="mt-12 overflow-hidden rounded-sm border border-border-inverse bg-brand/40">
+              <div className="aspect-[16/9] w-full overflow-hidden">
+                <img
+                  ref={imageRef}
+                  src={image.url}
+                  alt={image.alt}
+                  width={image.width}
+                  height={image.height}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover object-center will-change-transform"
+                />
+              </div>
+            </figure>
+          )}
 
           <div className="mt-10 grid grid-cols-1 gap-8 border-t border-border-inverse pt-8 md:grid-cols-3">
             {highlights.map((item) => (

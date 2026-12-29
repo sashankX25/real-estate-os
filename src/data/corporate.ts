@@ -1,4 +1,4 @@
-import type { CompanyProfile, ProjectRecord } from '@/types';
+import type { CompanyProfile, MediaAsset, ProjectRecord } from '@/types';
 import { ROUTES } from '@/config/routes';
 import heroEstateImg from '@/assets/images/hero_estate.webp';
 import philosophyCourtyardImg from '@/assets/images/philosophy_courtyard.webp';
@@ -7,6 +7,9 @@ import projectPlottedImg from '@/assets/images/project_plotted.webp';
 import projectVillasImg from '@/assets/images/project_villas.webp';
 import projectApartmentsImg from '@/assets/images/project_apartments.webp';
 import projectCommercialImg from '@/assets/images/project_commercial.webp';
+import clubhouseLoungeImg from '@/assets/images/amenity_clubhouse_lounge.webp';
+import parkTrailImg from '@/assets/images/amenity_park_trail.webp';
+import amphitheatreImg from '@/assets/images/amenity_amphitheatre.webp';
 
 export interface NavItem {
   readonly label: string;
@@ -355,6 +358,53 @@ export const SHOWCASE_CONTENT = {
     width: 1344,
     height: 756,
   },
+  slides: [
+    {
+      id: 'craft-slide-1',
+      url: editorialShowcaseImg,
+      alt: 'Clubhouse infinity pool with teak timber pergola overlooking green meadows at golden hour',
+      caption: 'Horizon Pool Court · Demo Study',
+      width: 1344,
+      height: 756,
+      kind: 'image',
+    },
+    {
+      id: 'craft-slide-2',
+      url: clubhouseLoungeImg,
+      alt: 'Double-height travertine clubhouse lounge overlooking tropical gardens',
+      caption: 'Double-Height Travertine Lounge · Demo Study',
+      width: 1152,
+      height: 864,
+      kind: 'image',
+    },
+    {
+      id: 'craft-slide-3',
+      url: philosophyCourtyardImg,
+      alt: 'Minimalist limestone courtyard with teak louvres and shallow reflecting pool',
+      caption: 'Limestone Arrival Court · Demo Study',
+      width: 1152,
+      height: 864,
+      kind: 'image',
+    },
+    {
+      id: 'craft-slide-4',
+      url: parkTrailImg,
+      alt: 'Shaded granite walking trail curving beneath flowering rain trees',
+      caption: 'Canopy Pedestrian Trail · Demo Study',
+      width: 1152,
+      height: 864,
+      kind: 'image',
+    },
+    {
+      id: 'craft-slide-5',
+      url: amphitheatreImg,
+      alt: 'Curved sandstone open-air amphitheatre set into a manicured green lawn',
+      caption: 'Sandstone Amphitheatre · Demo Study',
+      width: 1152,
+      height: 864,
+      kind: 'image',
+    },
+  ] as readonly MediaAsset[],
   highlights: [
     {
       id: 'sh-1',
