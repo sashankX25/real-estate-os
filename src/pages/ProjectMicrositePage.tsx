@@ -11,6 +11,7 @@ import {
   MicrositeHeader,
   MicrositeHero,
   MicrositeOverview,
+  ProjectDocumentsSection,
   ProjectHighlightsSection,
   SpecificationsSection,
   type MicrositeNavLink,
@@ -19,20 +20,46 @@ import { EditorialShowcaseSection, EnquirySection } from '@/components/sections'
 import { SkipLink } from '@/components/layout/SkipLink';
 import { Container, Section } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
-import { DEMO_COMPANY_PROFILE, getProjectBySlug, MICROSITE_PROJECTS } from '@/data';
 import { useDocumentMeta } from '@/hooks';
 import { AppShell } from '@/layouts';
-import type { ProjectHighlightsSectionData } from '@/types';
+import { CompanySettingsRepository, ProjectsRepository, useCmsVersion } from '@/lib/cms';
+import type { ProjectHighlightsSectionData, ProjectRecord } from '@/types';
 
-export function ProjectMicrositePage() {
+export interface ProjectMicrositePageProps {
+  /** Provided only by the dev-only CMS draft preview route. */
+  readonly overrideProject?: ProjectRecord;
+  readonly isDraftPreview?: boolean;
+}
+
+export function ProjectMicrositePage({
+  overrideProject,
+  isDraftPreview = false,
+}: ProjectMicrositePageProps = {}) {
   const { projectSlug } = useParams<{ projectSlug: string }>();
-  const project = getProjectBySlug(projectSlug);
+  const cmsVersion = useCmsVersion();
+
+  const company = useMemo(() => {
+    void cmsVersion;
+    return CompanySettingsRepository.get();
+  }, [cmsVersion]);
+
+  const publishedProjects = useMemo(() => {
+    void cmsVersion;
+    return ProjectsRepository.listPublished();
+  }, [cmsVersion]);
+
+  // Public route strictly resolves published, non-archived projects only.
+  const project = useMemo(() => {
+    if (overrideProject) return overrideProject;
+    void cmsVersion;
+    return ProjectsRepository.getBySlug(projectSlug, false);
+  }, [overrideProject, projectSlug, cmsVersion]);
 
   useDocumentMeta({
     title: project ? project.seo.title : 'Project Not Found — Real Estate OS',
     description: project
       ? project.seo.description
-      : 'No demo project matches this route.',
+      : 'No published project matches this route.',
   });
 
   const navItems = useMemo<MicrositeNavLink[]>(() => {
@@ -45,6 +72,7 @@ export function ProjectMicrositePage() {
     if (project.masterplanInteractive || project.masterplanPreview) {
       links.push({ label: 'Masterplan', href: '#masterplan' });
     }
+    if ((project.documents?.length ?? 0) > 0) links.push({ label: 'Docs', href: '#documents' });
     return links;
   }, [project]);
 
@@ -68,7 +96,7 @@ export function ProjectMicrositePage() {
       demoLabel: project.isDemoData ? 'Demo Data' : undefined,
       highlights: project.highlights,
       stats: project.stats,
-      cta: { label: 'Enquire Now', href: '#enquire' },
+      cta: { label: project.heroCtaLabel || 'Enquire Now', href: '#enquire' },
       slides: project.gallery,
     };
   }, [project]);
@@ -79,7 +107,7 @@ export function ProjectMicrositePage() {
         <Section tone="canvas" spacing="spacious">
           <Container width="narrow" className="text-center">
             <p className="font-mono text-xs uppercase tracking-[0.16em] text-accent">
-              404 · Unknown Project Slug
+              404 · Unknown or Unpublished Project
             </p>
             <h1 className="mt-4 font-display text-4xl font-medium text-ink sm:text-5xl">
               Project microsite not found.
@@ -89,7 +117,7 @@ export function ProjectMicrositePage() {
               <code className="rounded-xs bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-ink">
                 {projectSlug}
               </code>
-              . Return to the portfolio to explore available demo microsites.
+              . Draft and archived projects remain hidden until published.
             </p>
             <Link
               to={ROUTES.root}
@@ -114,6 +142,14 @@ export function ProjectMicrositePage() {
 
   return (
     <div id="top" style={themeStyle} className="flex min-h-svh flex-col bg-canvas text-ink">
+      {isDraftPreview ? (
+        <div
+          role="note"
+          className="bg-[#8C5C1C] px-4 py-2 text-center font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-inverse"
+        >
+          Draft Preview · Not visible on the public website until published
+        </div>
+      ) : null}
       <SkipLink targetId="microsite-main" />
       <MicrositeHeader
         projectName={project.name}
@@ -153,12 +189,17 @@ export function ProjectMicrositePage() {
           />
         ) : null}
 
-        <AmenitiesCarousel amenities={project.amenities} isDemoData={project.isDemoData} />
+        {project.amenities.length > 0 ? (
+          <AmenitiesCarousel amenities={project.amenities} isDemoData={project.isDemoData} />
+        ) : null}
 
-        <SpecificationsSection specifications={project.specifications} />
+        {project.specifications.length > 0 ? (
+          <SpecificationsSection specifications={project.specifications} />
+        ) : null}
 
-        {/* Full cinematic horizontal ScrollTrigger gallery preserved without duplicating the compact stack */}
-        <GalleryLightboxSection gallery={project.gallery} showStack={!hasSplitHighlights} />
+        {project.gallery.length > 0 ? (
+          <GalleryLightboxSection gallery={project.gallery} showStack={!hasSplitHighlights} />
+        ) : null}
 
         {project.location ? (
           <LocationConnectivitySection
@@ -175,10 +216,19 @@ export function ProjectMicrositePage() {
           <MasterplanPreviewSection masterplan={project.masterplanPreview} />
         ) : null}
 
+        {project.documents && project.documents.length > 0 ? (
+          <ProjectDocumentsSection
+            projectId={project.id}
+            projectName={project.name}
+            documents={project.documents}
+            isDemoData={project.isDemoData}
+          />
+        ) : null}
+
         <div className="border-t border-border">
           <EnquirySection
-            company={DEMO_COMPANY_PROFILE}
-            projects={MICROSITE_PROJECTS}
+            company={company}
+            projects={publishedProjects}
             preselectedProjectId={project.id}
           />
         </div>
@@ -186,7 +236,7 @@ export function ProjectMicrositePage() {
 
       <MicrositeFooter
         project={project}
-        company={DEMO_COMPANY_PROFILE}
+        company={company}
         navItems={navItems}
       />
     </div>

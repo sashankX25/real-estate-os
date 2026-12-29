@@ -27,5 +27,6 @@ export interface CompanyProfile {
   readonly metrics: readonly CompanyMetric[];
   readonly contact: CompanyContact;
   readonly seo: SeoMeta;
+  readonly brandPreset?: 'aranya' | 'meraki' | 'custom';
   readonly isDemoData?: boolean;
 }

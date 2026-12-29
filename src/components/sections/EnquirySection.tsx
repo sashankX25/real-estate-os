@@ -7,6 +7,7 @@ import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
 import { Surface } from '@/components/ui/Surface';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { EnquiriesRepository } from '@/lib/cms';
 import { MOTION_EASE } from '@/lib/motion';
 import type { CompanyProfile, ProjectRecord } from '@/types';
 
@@ -92,6 +93,17 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
 
     const matchedProject = projects.find((p) => p.id === values.projectId);
     const refDigits = String(Date.now()).slice(-6);
+
+    EnquiriesRepository.create({
+      projectId: matchedProject?.id,
+      projectName: matchedProject ? matchedProject.name : 'General Advisory',
+      fullName: values.fullName,
+      phone: values.phone,
+      email: values.email,
+      message: values.message,
+      consentAccepted: values.consent,
+      source: preselectedProjectId ? 'microsite-enquiry' : 'corporate-contact',
+    });
 
     setReceipt({
       referenceId: `DEMO-REQ-${refDigits}`,

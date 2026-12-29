@@ -21,6 +21,13 @@ export const ROUTES = {
   },
   admin: {
     root: '/admin',
+    login: '/admin/login',
+    projects: '/admin/projects',
+    projectEdit: (id: string) => `/admin/projects/${encodeURIComponent(id)}`,
+    projectPreview: (id: string) => `/admin/projects/${encodeURIComponent(id)}/preview`,
+    enquiries: '/admin/enquiries',
+    media: '/admin/media',
+    settings: '/admin/settings',
   },
   dev: {
     masterplanEditor: '/dev/masterplan-editor',

@@ -16,6 +16,7 @@ import {
   SYLVAN_GROVE_STUDIO_DOCUMENT,
 } from '@/data/connectivity';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { buildDefaultConnectivityDocForProject, useCmsVersion } from '@/lib/cms';
 import { hydrateArtworkFromStorage, loadStudioDocumentLocal } from '@/lib/connectivity';
 import type {
   ConnectivityArtwork,
@@ -38,16 +39,32 @@ export function LocationConnectivitySection({
   isDemoData = true,
 }: LocationConnectivitySectionProps) {
   const reducedMotion = useReducedMotion();
+  const cmsVersion = useCmsVersion();
   const compositionRef = useRef<HTMLDivElement>(null);
 
-  // Merge local Studio overrides (if saved in dev Studio) over default demo document.
+  const fallbackStudioDoc = useMemo(() => {
+    if (!projectId) return SYLVAN_GROVE_STUDIO_DOCUMENT;
+    return buildDefaultConnectivityDocForProject({ id: projectId, name: projectName, isDemoData });
+  }, [projectId, projectName, isDemoData]);
+
+  // Merge local per-project Studio overrides over project fallback document (if saved in CMS/Studio).
   const studioOverride = useMemo(() => {
+    void cmsVersion;
     if (!projectId) return null;
     if (projectId === SYLVAN_GROVE_STUDIO_DOCUMENT.artwork.projectId) {
       return loadStudioDocumentLocal(projectId, SYLVAN_GROVE_STUDIO_DOCUMENT);
     }
-    return null;
-  }, [projectId]);
+    const loaded = loadStudioDocumentLocal(projectId, fallbackStudioDoc);
+    // Only override static location when user explicitly saved a local Studio document for this project.
+    const hasSaved =
+      typeof window !== 'undefined' &&
+      Boolean(
+        window.localStorage.getItem(`reos.connectivity.v1.${projectId}.artwork`) ||
+          window.localStorage.getItem(`reos.connectivity.v1.${projectId}.destinations`) ||
+          window.localStorage.getItem(`reos.connectivity.v1.${projectId}.routes`),
+      );
+    return hasSaved ? loaded : null;
+  }, [projectId, fallbackStudioDoc, cmsVersion]);
 
   const [hydratedArtwork, setHydratedArtwork] = useState<ConnectivityArtwork | null>(null);
 
@@ -67,7 +84,7 @@ export function LocationConnectivitySection({
 
     let cancelled = false;
     let activeUrl: string | null = null;
-    void hydrateArtworkFromStorage(baseArt, SYLVAN_GROVE_STUDIO_DOCUMENT.artwork).then((res) => {
+    void hydrateArtworkFromStorage(baseArt, fallbackStudioDoc.artwork).then((res) => {
       if (cancelled) {
         if (res.objectUrl) URL.revokeObjectURL(res.objectUrl);
         return;
@@ -80,7 +97,7 @@ export function LocationConnectivitySection({
       cancelled = true;
       if (activeUrl) URL.revokeObjectURL(activeUrl);
     };
-  }, [studioOverride]);
+  }, [studioOverride, fallbackStudioDoc.artwork]);
 
   const effectiveLandmarks = useMemo<readonly LocationLandmark[]>(() => {
     if (studioOverride) return studioDocumentToLandmarks(studioOverride);

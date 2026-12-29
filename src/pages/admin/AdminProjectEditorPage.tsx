@@ -1,0 +1,1013 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  FileText,
+  Globe,
+  GlobeLock,
+  Image as ImageIcon,
+  Layers,
+  Map as MapIcon,
+  MapPin,
+  Plus,
+  Save,
+  Settings2,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { ConnectivityStudioEditor } from '@/components/location';
+import { MasterplanEditor } from '@/components/masterplan';
+import { Badge, Button, Surface } from '@/components/ui';
+import { ROUTES } from '@/config/routes';
+import { useDocumentMeta } from '@/hooks';
+import {
+  buildDefaultConnectivityDocForProject,
+  formatBytes,
+  ProjectsRepository,
+  slugifyProjectName,
+} from '@/lib/cms';
+import type {
+  DocumentAccessMode,
+  ProjectCategory,
+  ProjectDocument,
+  ProjectDocumentType,
+  ProjectRecord,
+  ProjectSpecification,
+  ProjectStatus,
+} from '@/types';
+import { MediaPickerModal } from './AdminMediaLibraryPage';
+
+type EditorTab =
+  | 'general'
+  | 'highlights'
+  | 'media'
+  | 'amenities'
+  | 'connectivity'
+  | 'masterplan'
+  | 'documents';
+
+const TABS: readonly { readonly id: EditorTab; readonly label: string; readonly icon: typeof Settings2 }[] = [
+  { id: 'general', label: 'General & SEO', icon: Settings2 },
+  { id: 'highlights', label: 'Highlights & Stats', icon: Sparkles },
+  { id: 'media', label: 'Gallery & Carousel', icon: ImageIcon },
+  { id: 'amenities', label: 'Amenities & Specs', icon: Layers },
+  { id: 'connectivity', label: 'Connectivity Map', icon: MapPin },
+  { id: 'masterplan', label: 'Masterplan', icon: MapIcon },
+  { id: 'documents', label: 'Documents & Gating', icon: FileText },
+];
+
+export function AdminProjectEditorPage() {
+  const { projectId } = useParams<{ projectId: string }>();
+  const initialProject = useMemo(() => ProjectsRepository.getById(projectId), [projectId]);
+
+  const [project, setProject] = useState<ProjectRecord | undefined>(initialProject);
+  const [tab, setTab] = useState<EditorTab>('general');
+  const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [pickerTarget, setPickerTarget] = useState<
+    | null
+    | { kind: 'hero' }
+    | { kind: 'gallery-new' }
+    | { kind: 'doc-file'; docId: string }
+  >(null);
+
+  useDocumentMeta({
+    title: project ? `Edit ${project.name} — Real Estate OS CMS` : 'Edit Project — CMS',
+    description: 'Multi-section CMS editor for project microsite content, maps, masterplans, and documents.',
+  });
+
+  const connectivityDefaultDoc = useMemo(
+    () => (project ? buildDefaultConnectivityDocForProject(project) : null),
+    [project?.id], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  if (!project) {
+    return <Navigate to={ROUTES.admin.projects} replace />;
+  }
+
+  const slugIsUnique = ProjectsRepository.isSlugUnique(project.slug, project.id);
+  const isLive = project.published && project.status !== 'archived';
+
+  const inputClass =
+    'mt-1 block w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/25';
+
+  const handleSave = (override?: ProjectRecord) => {
+    const target = override ?? project;
+    const res = ProjectsRepository.upsert(target);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setProject(res.project);
+    setFeedback({
+      kind: 'success',
+      text: `Saved "${res.project.name}" locally. Public microsites reflect changes immediately when published.`,
+    });
+  };
+
+  const handleTogglePublish = () => {
+    const nextPublished = !isLive;
+    const next: ProjectRecord = {
+      ...project,
+      published: nextPublished,
+      status: nextPublished && project.status === 'archived' ? 'ongoing' : project.status,
+    };
+    handleSave(next);
+  };
+
+  const handleEnableInteractiveMasterplan = () => {
+    const imgUrl = project.masterplanPreview?.image.url ?? project.heroMedia?.url ?? '';
+    setProject((p) =>
+      p
+        ? {
+            ...p,
+            masterplanInteractive: {
+              id: `mp-${p.id}`,
+              projectId: p.id,
+              title: `${p.name} Interactive Masterplan`,
+              subtitle: 'Edit zones and markers directly inside CMS.',
+              imageUrl: imgUrl,
+              imageAlt: `${p.name} masterplan illustration`,
+              imageWidth: 1200,
+              imageHeight: 800,
+              isDemoData: true,
+              markers: [
+                {
+                  id: `mk-${Date.now().toString(36)}`,
+                  code: 'E1',
+                  title: 'Main Arrival Gate',
+                  category: 'entrance',
+                  description: 'Primary estate arrival plaza.',
+                  status: 'planned',
+                  x: 0.5,
+                  y: 0.72,
+                },
+              ],
+            },
+          }
+        : p,
+    );
+  };
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-5">
+      {/* Header Toolbar */}
+      <div className="flex flex-col gap-3 border-b border-border pb-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <Link
+            to={ROUTES.admin.projects}
+            className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.12em] text-ink-muted hover:text-ink"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            All Projects
+          </Link>
+          <div className="mt-2 flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-3xl font-medium text-ink sm:text-4xl">
+              {project.name}
+            </h1>
+            <Badge tone={isLive ? 'accent' : 'neutral'}>
+              {project.status === 'archived' ? 'Archived' : isLive ? 'Published' : 'Draft'}
+            </Badge>
+          </div>
+          <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+            /projects/{project.slug}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Link
+            to={ROUTES.admin.projectPreview(project.id)}
+            onClick={() => {
+              ProjectsRepository.upsert(project);
+            }}
+            className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border-strong bg-surface px-3 text-xs font-medium uppercase tracking-[0.08em] text-ink hover:bg-surface-muted"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Preview Draft
+          </Link>
+          <Button variant="secondary" size="sm" onClick={handleTogglePublish}>
+            {isLive ? <GlobeLock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
+            <span>{isLive ? 'Unpublish' : 'Publish'}</span>
+          </Button>
+          <Button variant="primary" size="sm" onClick={() => handleSave()}>
+            <Save className="h-3.5 w-3.5" />
+            <span>Save Project</span>
+          </Button>
+        </div>
+      </div>
+
+      {feedback ? (
+        <div
+          role={feedback.kind === 'error' ? 'alert' : 'status'}
+          className={`flex items-center gap-2 rounded-sm border px-4 py-2.5 text-xs ${
+            feedback.kind === 'error'
+              ? 'border-status-sold/35 bg-status-sold-bg text-status-sold'
+              : 'border-status-available/35 bg-status-available-bg text-status-available'
+          }`}
+        >
+          {feedback.kind === 'error' ? (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
+        </div>
+      ) : null}
+
+      {/* Multi-section Tabs */}
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Project editor sections">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            onClick={() => setTab(id)}
+            className={`inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border px-3 text-xs font-medium transition-colors ${
+              tab === id
+                ? 'border-brand bg-brand text-ink-inverse'
+                : 'border-border-strong bg-surface text-ink-secondary hover:text-ink'
+            }`}
+          >
+            <Icon className="h-3.5 w-3.5" />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* TAB 1: General & SEO */}
+      {tab === 'general' ? (
+        <Surface variant="elevated" className="space-y-5 p-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="pe-name" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Project Name *
+              </label>
+              <input
+                id="pe-name"
+                value={project.name}
+                onChange={(e) => setProject({ ...project, name: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <div className="flex items-center justify-between">
+                <label htmlFor="pe-slug" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                  URL Slug *
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setProject({ ...project, slug: slugifyProjectName(project.name) })}
+                  className="cursor-pointer font-mono text-[9.5px] uppercase text-accent hover:underline"
+                >
+                  Auto-slug
+                </button>
+              </div>
+              <input
+                id="pe-slug"
+                value={project.slug}
+                onChange={(e) => setProject({ ...project, slug: slugifyProjectName(e.target.value) })}
+                className={`${inputClass} font-mono text-xs ${!slugIsUnique ? 'border-status-sold' : ''}`}
+              />
+              {!slugIsUnique ? (
+                <p className="mt-1 text-[11px] text-status-sold">
+                  Slug already exists or is empty — choose a unique URL slug.
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="pe-subtitle" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+              Subtitle / Headline
+            </label>
+            <input
+              id="pe-subtitle"
+              value={project.subtitle}
+              onChange={(e) => setProject({ ...project, subtitle: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="pe-summary" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+              Project Summary
+            </label>
+            <textarea
+              id="pe-summary"
+              rows={3}
+              value={project.summary}
+              onChange={(e) => setProject({ ...project, summary: e.target.value })}
+              className={inputClass}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <div>
+              <label htmlFor="pe-cat" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Category
+              </label>
+              <select
+                id="pe-cat"
+                value={project.category}
+                onChange={(e) => setProject({ ...project, category: e.target.value as ProjectCategory })}
+                className={inputClass}
+              >
+                <option value="plotted-development">Plotted Development</option>
+                <option value="villas">Villas</option>
+                <option value="apartments">Apartments</option>
+                <option value="commercial">Commercial</option>
+                <option value="mixed-use">Mixed Use</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pe-status" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Project Status
+              </label>
+              <select
+                id="pe-status"
+                value={project.status}
+                onChange={(e) => setProject({ ...project, status: e.target.value as ProjectStatus })}
+                className={inputClass}
+              >
+                <option value="upcoming">Upcoming</option>
+                <option value="ongoing">Ongoing</option>
+                <option value="ready">Ready</option>
+                <option value="completed">Completed</option>
+                <option value="archived">Archived</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="pe-loc" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Location Label
+              </label>
+              <input
+                id="pe-loc"
+                value={project.locationLabel}
+                onChange={(e) => setProject({ ...project, locationLabel: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <div>
+              <label htmlFor="pe-price" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Starting Price
+              </label>
+              <input
+                id="pe-price"
+                value={project.startingPriceDisplay ?? ''}
+                onChange={(e) => setProject({ ...project, startingPriceDisplay: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="pe-area" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Total Area
+              </label>
+              <input
+                id="pe-area"
+                value={project.totalAreaDisplay ?? ''}
+                onChange={(e) => setProject({ ...project, totalAreaDisplay: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="pe-cta1" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Primary CTA Label
+              </label>
+              <input
+                id="pe-cta1"
+                value={project.heroCtaLabel ?? 'Enquire Now'}
+                onChange={(e) => setProject({ ...project, heroCtaLabel: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="pe-cta2" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Secondary CTA
+              </label>
+              <input
+                id="pe-cta2"
+                value={project.secondaryCtaLabel ?? 'Explore Masterplan'}
+                onChange={(e) => setProject({ ...project, secondaryCtaLabel: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 border-t border-border pt-5 sm:grid-cols-2">
+            <div>
+              <label htmlFor="pe-seo-title" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                SEO Title
+              </label>
+              <input
+                id="pe-seo-title"
+                value={project.seo.title}
+                onChange={(e) => setProject({ ...project, seo: { ...project.seo, title: e.target.value } })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="pe-seo-desc" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                SEO Description
+              </label>
+              <input
+                id="pe-seo-desc"
+                value={project.seo.description}
+                onChange={(e) =>
+                  setProject({ ...project, seo: { ...project.seo, description: e.target.value } })
+                }
+                className={inputClass}
+              />
+            </div>
+          </div>
+        </Surface>
+      ) : null}
+
+      {/* TAB 2: Highlights & Stats */}
+      {tab === 'highlights' ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <Surface variant="elevated" className="space-y-3 p-5">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <h2 className="font-display text-2xl font-medium text-ink">Key Highlights</h2>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  setProject({
+                    ...project,
+                    highlights: [
+                      ...project.highlights,
+                      { id: `hl-${Date.now().toString(36)}`, label: 'New Metric', value: '—' },
+                    ],
+                  })
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add</span>
+              </Button>
+            </div>
+            {project.highlights.map((hl, idx) => (
+              <div key={hl.id} className="grid grid-cols-[1fr_120px_auto] gap-2">
+                <input
+                  value={hl.label}
+                  aria-label="Highlight label"
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      highlights: project.highlights.map((h, i) =>
+                        i === idx ? { ...h, label: e.target.value } : h,
+                      ),
+                    })
+                  }
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  value={hl.value}
+                  aria-label="Highlight value"
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      highlights: project.highlights.map((h, i) =>
+                        i === idx ? { ...h, value: e.target.value } : h,
+                      ),
+                    })
+                  }
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setProject({
+                      ...project,
+                      highlights: project.highlights.filter((_, i) => i !== idx),
+                    })
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-status-sold" />
+                </Button>
+              </div>
+            ))}
+          </Surface>
+
+          <Surface variant="elevated" className="space-y-3 p-5">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <h2 className="font-display text-2xl font-medium text-ink">Animated Statistics</h2>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  setProject({
+                    ...project,
+                    stats: [
+                      ...(project.stats ?? []),
+                      {
+                        id: `st-${Date.now().toString(36)}`,
+                        target: 100,
+                        suffix: '+',
+                        label: 'New Statistic',
+                      },
+                    ],
+                  })
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add</span>
+              </Button>
+            </div>
+            {(project.stats ?? []).map((st, idx) => (
+              <div key={st.id} className="grid grid-cols-[1fr_72px_58px_auto] gap-2">
+                <input
+                  value={st.label}
+                  aria-label="Stat label"
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      stats: (project.stats ?? []).map((s, i) =>
+                        i === idx ? { ...s, label: e.target.value } : s,
+                      ),
+                    })
+                  }
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  type="number"
+                  value={st.target}
+                  aria-label="Stat target"
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      stats: (project.stats ?? []).map((s, i) =>
+                        i === idx ? { ...s, target: Number(e.target.value) || 0 } : s,
+                      ),
+                    })
+                  }
+                  className="rounded-sm border border-border-strong bg-surface px-2 py-1.5 text-xs"
+                />
+                <input
+                  value={st.suffix}
+                  aria-label="Stat suffix"
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      stats: (project.stats ?? []).map((s, i) =>
+                        i === idx ? { ...s, suffix: e.target.value } : s,
+                      ),
+                    })
+                  }
+                  className="rounded-sm border border-border-strong bg-surface px-2 py-1.5 text-xs"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setProject({
+                      ...project,
+                      stats: (project.stats ?? []).filter((_, i) => i !== idx),
+                    })
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-status-sold" />
+                </Button>
+              </div>
+            ))}
+          </Surface>
+        </div>
+      ) : null}
+
+      {/* TAB 3: Gallery & Carousel */}
+      {tab === 'media' ? (
+        <Surface variant="elevated" className="space-y-5 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <h2 className="font-display text-2xl font-medium text-ink">Hero &amp; Gallery Slides</h2>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" onClick={() => setPickerTarget({ kind: 'hero' })}>
+                Pick Hero Image
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setPickerTarget({ kind: 'gallery-new' })}>
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Slide</span>
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {project.gallery.map((slide, idx) => (
+              <div key={slide.id} className="overflow-hidden rounded-sm border border-border-strong bg-surface">
+                <img src={slide.url} alt={slide.alt} className="aspect-[16/10] w-full object-cover" />
+                <div className="space-y-2 p-3">
+                  <input
+                    value={slide.caption ?? ''}
+                    placeholder="Caption..."
+                    onChange={(e) =>
+                      setProject({
+                        ...project,
+                        gallery: project.gallery.map((g, i) =>
+                          i === idx ? { ...g, caption: e.target.value } : g,
+                        ),
+                      })
+                    }
+                    className="block w-full rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                  />
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-center text-status-sold hover:bg-status-sold-bg"
+                    onClick={() =>
+                      setProject({
+                        ...project,
+                        gallery: project.gallery.filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>Remove</span>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      ) : null}
+
+      {/* TAB 4: Amenities & Specifications */}
+      {tab === 'amenities' ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <Surface variant="elevated" className="space-y-3 p-5">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <h2 className="font-display text-2xl font-medium text-ink">Amenities</h2>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  setProject({
+                    ...project,
+                    amenities: [
+                      ...project.amenities,
+                      {
+                        id: `am-${Date.now().toString(36)}`,
+                        name: 'New Amenity',
+                        category: 'Clubhouse',
+                      },
+                    ],
+                  })
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add</span>
+              </Button>
+            </div>
+            {project.amenities.map((am, idx) => (
+              <div key={am.id} className="grid grid-cols-[1fr_120px_auto] gap-2">
+                <input
+                  value={am.name}
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      amenities: project.amenities.map((a, i) =>
+                        i === idx ? { ...a, name: e.target.value } : a,
+                      ),
+                    })
+                  }
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  value={am.category}
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      amenities: project.amenities.map((a, i) =>
+                        i === idx ? { ...a, category: e.target.value } : a,
+                      ),
+                    })
+                  }
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    setProject({
+                      ...project,
+                      amenities: project.amenities.filter((_, i) => i !== idx),
+                    })
+                  }
+                >
+                  <Trash2 className="h-3.5 w-3.5 text-status-sold" />
+                </Button>
+              </div>
+            ))}
+          </Surface>
+
+          <Surface variant="elevated" className="space-y-3 p-5">
+            <div className="flex items-center justify-between border-b border-border pb-2.5">
+              <h2 className="font-display text-2xl font-medium text-ink">Specifications</h2>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  setProject({
+                    ...project,
+                    specifications: [
+                      ...project.specifications,
+                      {
+                        id: `sp-${Date.now().toString(36)}`,
+                        layer: 'surface',
+                        title: 'New Spec',
+                        summary: 'Describe specification details.',
+                      },
+                    ],
+                  })
+                }
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add</span>
+              </Button>
+            </div>
+            {project.specifications.map((sp, idx) => (
+              <div key={sp.id} className="space-y-1.5 rounded-sm border border-border bg-surface p-2.5">
+                <div className="grid grid-cols-[1fr_115px_auto] gap-2">
+                  <input
+                    value={sp.title}
+                    onChange={(e) =>
+                      setProject({
+                        ...project,
+                        specifications: project.specifications.map((s, i) =>
+                          i === idx ? { ...s, title: e.target.value } : s,
+                        ),
+                      })
+                    }
+                    className="rounded-sm border border-border-strong bg-surface px-2 py-1 text-xs font-medium"
+                  />
+                  <select
+                    value={sp.layer}
+                    onChange={(e) =>
+                      setProject({
+                        ...project,
+                        specifications: project.specifications.map((s, i) =>
+                          i === idx ? { ...s, layer: e.target.value as ProjectSpecification['layer'] } : s,
+                        ),
+                      })
+                    }
+                    className="rounded-sm border border-border-strong bg-surface px-1.5 py-1 text-xs"
+                  >
+                    <option value="surface">surface</option>
+                    <option value="underground">underground</option>
+                    <option value="structural">structural</option>
+                    <option value="utilities">utilities</option>
+                  </select>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setProject({
+                        ...project,
+                        specifications: project.specifications.filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-status-sold" />
+                  </Button>
+                </div>
+                <input
+                  value={sp.summary}
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      specifications: project.specifications.map((s, i) =>
+                        i === idx ? { ...s, summary: e.target.value } : s,
+                      ),
+                    })
+                  }
+                  className="block w-full rounded-sm border border-border bg-surface-muted/40 px-2 py-1 text-xs"
+                />
+              </div>
+            ))}
+          </Surface>
+        </div>
+      ) : null}
+
+      {/* TAB 5: Integrated Connectivity Map Studio (Reused, Project-Scoped) */}
+      {tab === 'connectivity' && connectivityDefaultDoc ? (
+        <div className="space-y-3">
+          <p className="font-mono text-[11px] text-ink-muted">
+            Editing isolated map document for <strong>{project.name}</strong> ({project.id}). Saves
+            directly to this project&apos;s IndexedDB artwork &amp; local route/destination records.
+          </p>
+          <ConnectivityStudioEditor
+            key={project.id}
+            defaultDocument={connectivityDefaultDoc}
+          />
+        </div>
+      ) : null}
+
+      {/* TAB 6: Integrated Masterplan Editor (Reused) */}
+      {tab === 'masterplan' ? (
+        <div className="space-y-4">
+          {project.masterplanInteractive ? (
+            <MasterplanEditor
+              key={project.id}
+              initialConfig={project.masterplanInteractive}
+              onConfigChange={(nextConfig) =>
+                setProject((p) => (p ? { ...p, masterplanInteractive: nextConfig } : p))
+              }
+            />
+          ) : (
+            <Surface variant="elevated" className="py-12 text-center">
+              <p className="font-display text-2xl font-medium text-ink">
+                No interactive masterplan enabled yet
+              </p>
+              <p className="mx-auto mt-1 max-w-md text-xs text-ink-secondary">
+                Enable the reusable interactive SVG masterplan editor to place, edit, and save
+                markers for this project.
+              </p>
+              <Button variant="primary" size="sm" className="mt-4" onClick={handleEnableInteractiveMasterplan}>
+                <Plus className="h-3.5 w-3.5" />
+                <span>Enable Interactive Masterplan</span>
+              </Button>
+            </Surface>
+          )}
+        </div>
+      ) : null}
+
+      {/* TAB 7: Documents & Lead-Gating */}
+      {tab === 'documents' ? (
+        <Surface variant="elevated" className="space-y-4 p-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+            <div>
+              <h2 className="font-display text-2xl font-medium text-ink">
+                Documents &amp; Download Gating
+              </h2>
+              <p className="text-xs text-ink-secondary">
+                Configure free, enquiry-gated, or simulated OTP downloads per document.
+              </p>
+            </div>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                const doc: ProjectDocument = {
+                  id: `doc-${Date.now().toString(36)}`,
+                  projectId: project.id,
+                  title: 'New Project Document',
+                  type: 'brochure',
+                  accessMode: 'enquiry',
+                  sortOrder: (project.documents?.length ?? 0) + 1,
+                  updatedAt: new Date().toISOString(),
+                };
+                setProject({ ...project, documents: [...(project.documents ?? []), doc] });
+              }}
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Document</span>
+            </Button>
+          </div>
+
+          <div className="space-y-3">
+            {(project.documents ?? []).map((doc, idx) => (
+              <div key={doc.id} className="space-y-3 rounded-sm border border-border-strong bg-surface p-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_140px_185px_auto]">
+                  <input
+                    value={doc.title}
+                    aria-label="Document title"
+                    onChange={(e) =>
+                      setProject({
+                        ...project,
+                        documents: (project.documents ?? []).map((d, i) =>
+                          i === idx ? { ...d, title: e.target.value } : d,
+                        ),
+                      })
+                    }
+                    className="rounded-sm border border-border-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink"
+                  />
+                  <select
+                    value={doc.type}
+                    aria-label="Document type"
+                    onChange={(e) =>
+                      setProject({
+                        ...project,
+                        documents: (project.documents ?? []).map((d, i) =>
+                          i === idx ? { ...d, type: e.target.value as ProjectDocumentType } : d,
+                        ),
+                      })
+                    }
+                    className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                  >
+                    <option value="brochure">Brochure</option>
+                    <option value="floor-plan">Floor Plan</option>
+                    <option value="price-list">Price List</option>
+                    <option value="masterplan">Masterplan</option>
+                    <option value="legal">Legal / Compliance</option>
+                    <option value="other">Other</option>
+                  </select>
+                  <select
+                    value={doc.accessMode}
+                    aria-label="Document access mode"
+                    onChange={(e) =>
+                      setProject({
+                        ...project,
+                        documents: (project.documents ?? []).map((d, i) =>
+                          i === idx ? { ...d, accessMode: e.target.value as DocumentAccessMode } : d,
+                        ),
+                      })
+                    }
+                    className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                  >
+                    <option value="free">Free Download</option>
+                    <option value="enquiry">Enquiry Required</option>
+                    <option value="otp">Phone Verification (Demo OTP)</option>
+                  </select>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      setProject({
+                        ...project,
+                        documents: (project.documents ?? []).filter((_, i) => i !== idx),
+                      })
+                    }
+                  >
+                    <Trash2 className="h-3.5 w-3.5 text-status-sold" />
+                  </Button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                  <span className="font-mono text-[10.5px]">
+                    {doc.fileName ? `File: ${doc.fileName}` : 'No binary attached (demo receipt)'}
+                    {doc.fileSizeBytes ? ` · ${formatBytes(doc.fileSizeBytes)}` : ''}
+                  </span>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => setPickerTarget({ kind: 'doc-file', docId: doc.id })}
+                  >
+                    Attach PDF from Media Library
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      ) : null}
+
+      <MediaPickerModal
+        open={Boolean(pickerTarget)}
+        filterKind={pickerTarget?.kind === 'doc-file' ? 'document' : 'image'}
+        onClose={() => setPickerTarget(null)}
+        onSelect={(item, url) => {
+          if (!pickerTarget) return;
+          if (pickerTarget.kind === 'hero' && url) {
+            setProject({
+              ...project,
+              heroMedia: {
+                id: item.id,
+                url,
+                alt: item.alt,
+                width: item.width,
+                height: item.height,
+                kind: item.kind === 'svg' ? 'svg' : 'image',
+              },
+            });
+          } else if (pickerTarget.kind === 'gallery-new' && url) {
+            setProject({
+              ...project,
+              gallery: [
+                ...project.gallery,
+                {
+                  id: item.id,
+                  url,
+                  alt: item.alt,
+                  caption: item.alt,
+                  width: item.width,
+                  height: item.height,
+                  kind: item.kind === 'svg' ? 'svg' : 'image',
+                },
+              ],
+            });
+          } else if (pickerTarget.kind === 'doc-file') {
+            setProject({
+              ...project,
+              documents: (project.documents ?? []).map((d) =>
+                d.id === pickerTarget.docId
+                  ? {
+                      ...d,
+                      mediaId: item.id,
+                      fileName: item.name,
+                      mimeType: item.mimeType,
+                      fileSizeBytes: item.sizeBytes,
+                      updatedAt: new Date().toISOString(),
+                    }
+                  : d,
+              ),
+            });
+          }
+        }}
+      />
+    </div>
+  );
+}

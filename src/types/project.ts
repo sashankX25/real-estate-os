@@ -134,6 +134,9 @@ export interface ProjectRecord {
   readonly masterplanInteractive?: MasterplanInteractiveConfig;
   readonly location?: ProjectLocationInfo;
   readonly theme?: ProjectTheme;
+  readonly documents?: readonly import('./cms').ProjectDocument[];
+  readonly heroCtaLabel?: string;
+  readonly secondaryCtaLabel?: string;
   readonly seo: SeoMeta;
   readonly published: boolean;
   readonly updatedAt: ISODateString;

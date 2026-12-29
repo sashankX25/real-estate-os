@@ -6,6 +6,7 @@ export type LeadSource =
   | 'corporate-contact'
   | 'microsite-enquiry'
   | 'brochure-download'
+  | 'document-download'
   | 'site-visit-request'
   | 'masterplan-unit';
 

@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   CheckCircle2,
   Download,
@@ -29,6 +29,7 @@ import { MasterplanViewer } from './MasterplanViewer';
 
 export interface MasterplanEditorProps {
   readonly initialConfig: MasterplanInteractiveConfig;
+  readonly onConfigChange?: (config: MasterplanInteractiveConfig) => void;
 }
 
 const VALID_STATUSES: readonly MarkerStatus[] = ['available', 'reserved', 'sold', 'planned', 'open'];
@@ -90,7 +91,7 @@ function validateImportedMarkers(raw: unknown): { markers?: MasterplanMarker[]; 
   return { markers: parsed };
 }
 
-export function MasterplanEditor({ initialConfig }: MasterplanEditorProps) {
+export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEditorProps) {
   const [markers, setMarkers] = useState<readonly MasterplanMarker[]>(initialConfig.markers);
   const [selectedId, setSelectedId] = useState<string | null>(initialConfig.markers[0]?.id ?? null);
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
@@ -100,6 +101,10 @@ export function MasterplanEditor({ initialConfig }: MasterplanEditorProps) {
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [showJsonBox, setShowJsonBox] = useState(false);
   const [jsonInput, setJsonInput] = useState('');
+
+  useEffect(() => {
+    onConfigChange?.({ ...initialConfig, markers });
+  }, [markers]); // eslint-disable-line react-hooks/exhaustive-deps
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const selectedMarker = markers.find((m) => m.id === selectedId) ?? null;
