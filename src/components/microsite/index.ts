@@ -14,5 +14,7 @@ export { MicrositeHero } from './MicrositeHero';
 export type { MicrositeHeroProps } from './MicrositeHero';
 export { MicrositeOverview } from './MicrositeOverview';
 export type { MicrositeOverviewProps } from './MicrositeOverview';
+export { ProjectHighlightsSection } from './ProjectHighlightsSection';
+export type { ProjectHighlightsSectionProps } from './ProjectHighlightsSection';
 export { SpecificationsSection } from './SpecificationsSection';
 export type { SpecificationsSectionProps } from './SpecificationsSection';

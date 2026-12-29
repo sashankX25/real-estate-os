@@ -84,6 +84,22 @@ export interface ProjectLocationInfo {
   readonly landmarks: readonly LocationLandmark[];
 }
 
+export interface ProjectHighlightsSectionData {
+  readonly eyebrow: string;
+  readonly headline: string;
+  readonly introduction: string;
+  readonly description?: string;
+  readonly locationLabel?: string;
+  readonly highlights: readonly ProjectHighlight[];
+  readonly stats?: readonly ProjectStatItem[];
+  readonly cta?: {
+    readonly label: string;
+    readonly href: string;
+  };
+  readonly slides?: readonly MediaAsset[];
+  readonly demoLabel?: string;
+}
+
 /**
  * Core data-driven contract for an independent project microsite.
  * UI components consume this schema rather than hardcoding project copy.
@@ -108,6 +124,7 @@ export interface ProjectRecord {
   readonly brochureAsset?: MediaAsset;
   readonly gallery: readonly MediaAsset[];
   readonly highlights: readonly ProjectHighlight[];
+  readonly highlightsSection?: ProjectHighlightsSectionData;
   readonly stats?: readonly ProjectStatItem[];
   readonly showcase?: ProjectShowcase;
   readonly amenities: readonly ProjectAmenity[];

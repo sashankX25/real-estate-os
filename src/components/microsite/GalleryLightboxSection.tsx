@@ -10,9 +10,13 @@ import type { MediaAsset } from '@/types';
 
 export interface GalleryLightboxSectionProps {
   readonly gallery: readonly MediaAsset[];
+  readonly showStack?: boolean;
 }
 
-export function GalleryLightboxSection({ gallery }: GalleryLightboxSectionProps) {
+export function GalleryLightboxSection({
+  gallery,
+  showStack: enableStack = true,
+}: GalleryLightboxSectionProps) {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const pinSectionRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
@@ -97,7 +101,7 @@ export function GalleryLightboxSection({ gallery }: GalleryLightboxSectionProps)
   if (count === 0) return null;
 
   const active = selectedIndex !== null ? gallery[selectedIndex] : null;
-  const showStack = count >= 3;
+  const showStack = enableStack && count >= 3;
 
   return (
     <Section id="gallery" tone="canvas" spacing="spacious" className="scroll-mt-16 overflow-x-clip">

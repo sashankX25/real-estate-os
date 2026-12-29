@@ -45,7 +45,7 @@ export const DEMO_FLAGSHIP_PROJECT: ProjectRecord = {
   ],
   theme: {
     primaryColor: '#1A3128',
-    accentColor: '#946F37',
+    accentColor: '#7B5822',
     surfaceColor: '#FAF8F4',
   },
   heroMedia: {
@@ -118,6 +118,29 @@ export const DEMO_FLAGSHIP_PROJECT: ProjectRecord = {
     { id: 'sg-h3', label: 'Open Canopy', value: '44% Green', note: 'Illustrative demo figure' },
     { id: 'sg-h4', label: 'Plot Formats', value: '1,200–2,400 sq.ft', note: 'Illustrative demo figure' },
   ],
+  highlightsSection: {
+    eyebrow: 'Project Highlights',
+    headline: 'An estate shaped by canopy, stone, and quiet scale.',
+    introduction:
+      'Conceived across an illustrative 34-acre parcel in a fictional eastern green corridor, The Sylvan Grove balances low-density plotted living with mature tree belts and concealed infrastructure.',
+    description:
+      'All copy, highlights, metrics, and visual plates are data-driven demo placeholders structured for direct CMS editing in upcoming phases.',
+    locationLabel: 'Fictional East Corridor · Demo Location',
+    demoLabel: 'Demo Data',
+    highlights: [
+      { id: 'sg-hl1', label: 'Plot Formats', value: '1,200–2,400 sq.ft' },
+      { id: 'sg-hl2', label: 'Green Cover', value: '44% Open Canopy' },
+      { id: 'sg-hl3', label: 'Clubhouse', value: '18,000 sq.ft Pavilion' },
+      { id: 'sg-hl4', label: 'Infrastructure', value: 'Buried Utilities' },
+    ],
+    stats: [
+      { id: 'sg-hs1', target: 34, suffix: '', label: 'Acres Planned' },
+      { id: 'sg-hs2', target: 380, suffix: '', label: 'Serviced Plots' },
+      { id: 'sg-hs3', target: 6, prefix: '0', suffix: '', label: 'Pocket Parks' },
+      { id: 'sg-hs4', target: 600, suffix: '+', label: 'Avenue Trees' },
+    ],
+    cta: { label: 'Enquire Now', href: '#enquire' },
+  },
   stats: [
     { id: 'sg-s1', target: 34, suffix: '', label: 'Acres Planned', detail: 'Demo Data' },
     { id: 'sg-s2', target: 380, suffix: '', label: 'Serviced Plots', detail: 'Demo Data' },

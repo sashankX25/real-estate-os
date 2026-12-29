@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Expand, Pause, Play } from 'lucide-react';
 import { useAutoAdvance } from '@/hooks/useAutoAdvance';
@@ -11,8 +11,10 @@ export interface LayeredImageCarouselProps {
   readonly slides: readonly MediaAsset[];
   readonly intervalMs?: number;
   readonly theme?: 'dark' | 'light';
+  readonly variant?: 'default' | 'compact';
   readonly ariaLabel?: string;
   readonly onActiveClick?: (slide: MediaAsset, index: number) => void;
+  readonly onActiveChange?: (index: number, slide: MediaAsset) => void;
   readonly className?: string;
 }
 
@@ -28,8 +30,10 @@ export function LayeredImageCarousel({
   slides,
   intervalMs = 2000,
   theme = 'dark',
+  variant = 'default',
   ariaLabel = 'Layered architectural image carousel',
   onActiveClick,
+  onActiveChange,
   className,
 }: LayeredImageCarouselProps) {
   const count = slides.length;
@@ -55,9 +59,17 @@ export function LayeredImageCarousel({
     onAdvance: goNext,
   });
 
+  useEffect(() => {
+    const slide = slides[activeIndex];
+    if (slide && onActiveChange) {
+      onActiveChange(activeIndex, slide);
+    }
+  }, [activeIndex, slides, onActiveChange]);
+
   if (count === 0) return null;
 
   const isDark = theme === 'dark';
+  const isCompact = variant === 'compact';
   const activeSlide = slides[activeIndex];
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -104,18 +116,43 @@ export function LayeredImageCarousel({
       className={cn('focus-visible:rounded-sm focus-visible:outline-offset-4', className)}
     >
       {/* Overlapping architectural card stack */}
-      <div className="relative mx-auto flex h-[300px] w-full items-center justify-center overflow-x-clip sm:h-[390px] lg:h-[460px]">
+      <div
+        className={cn(
+          'relative mx-auto flex w-full items-center justify-center overflow-x-clip',
+          isCompact
+            ? 'h-[260px] sm:h-[340px] lg:h-[400px]'
+            : 'h-[300px] sm:h-[390px] lg:h-[460px]',
+        )}
+      >
         {slides.map((slide, index) => {
           const offset = circularOffset(index, activeIndex, count);
           const absOffset = Math.abs(offset);
           const isFront = offset === 0;
           const isVisible = absOffset <= 2;
 
-          // Responsive depth transforms keep flanking cards peeking cleanly.
-          const xPercent = offset === 0 ? 0 : offset === 1 ? 36 : offset === -1 ? -36 : offset > 0 ? 58 : -58;
-          const scale = isFront ? 1 : absOffset === 1 ? 0.84 : 0.7;
-          const rotate = isFront ? 0 : offset > 0 ? absOffset * 1.4 : -absOffset * 1.4;
-          const opacity = !isVisible ? 0 : isFront ? 1 : absOffset === 1 ? 0.78 : 0.42;
+          // Compact variant keeps flanking cards tucked cleanly inside a 58% split column.
+          const xPercent = isCompact
+            ? offset === 0
+              ? 0
+              : offset === 1
+                ? 22
+                : offset === -1
+                  ? -22
+                  : offset > 0
+                    ? 36
+                    : -36
+            : offset === 0
+              ? 0
+              : offset === 1
+                ? 36
+                : offset === -1
+                  ? -36
+                  : offset > 0
+                    ? 58
+                    : -58;
+          const scale = isFront ? 1 : absOffset === 1 ? (isCompact ? 0.87 : 0.84) : isCompact ? 0.74 : 0.7;
+          const rotate = isFront ? 0 : offset > 0 ? absOffset * (isCompact ? 1.8 : 1.4) : -absOffset * (isCompact ? 1.8 : 1.4);
+          const opacity = !isVisible ? 0 : isFront ? 1 : absOffset === 1 ? 0.76 : 0.4;
           const zIndex = isFront ? 30 : absOffset === 1 ? 20 : absOffset === 2 ? 10 : 0;
 
           return (
@@ -153,7 +190,10 @@ export function LayeredImageCarousel({
               }
               style={{ pointerEvents: isVisible ? 'auto' : 'none' }}
               className={cn(
-                'group absolute aspect-[4/3] w-[78%] max-w-[660px] cursor-pointer overflow-hidden rounded-sm border text-left shadow-md will-change-transform sm:w-[68%] lg:w-[62%]',
+                'group absolute aspect-[4/3] cursor-pointer overflow-hidden rounded-sm border text-left shadow-md will-change-transform',
+                isCompact
+                  ? 'w-[76%] max-w-[490px] sm:w-[74%]'
+                  : 'w-[78%] max-w-[660px] sm:w-[68%] lg:w-[62%]',
                 isDark
                   ? isFront
                     ? 'border-ink-inverse/35 bg-surface-deep'
@@ -171,7 +211,10 @@ export function LayeredImageCarousel({
                 draggable={false}
                 loading="lazy"
                 decoding="async"
-                className="h-full w-full object-cover object-center"
+                className={cn(
+                  'h-full w-full object-cover object-center',
+                  !reducedMotion && isFront ? 'transition-transform duration-700 ease-out group-hover:scale-[1.03]' : '',
+                )}
               />
 
               {isFront ? (

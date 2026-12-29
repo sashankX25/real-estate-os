@@ -11,20 +11,18 @@ import {
   MicrositeHeader,
   MicrositeHero,
   MicrositeOverview,
+  ProjectHighlightsSection,
   SpecificationsSection,
   type MicrositeNavLink,
 } from '@/components/microsite';
-import {
-  EditorialShowcaseSection,
-  EnquirySection,
-  StatsSection,
-} from '@/components/sections';
+import { EditorialShowcaseSection, EnquirySection } from '@/components/sections';
 import { SkipLink } from '@/components/layout/SkipLink';
 import { Container, Section } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
 import { DEMO_COMPANY_PROFILE, getProjectBySlug, MICROSITE_PROJECTS } from '@/data';
 import { useDocumentMeta } from '@/hooks';
 import { AppShell } from '@/layouts';
+import type { ProjectHighlightsSectionData } from '@/types';
 
 export function ProjectMicrositePage() {
   const { projectSlug } = useParams<{ projectSlug: string }>();
@@ -39,7 +37,7 @@ export function ProjectMicrositePage() {
 
   const navItems = useMemo<MicrositeNavLink[]>(() => {
     if (!project) return [];
-    const links: MicrositeNavLink[] = [{ label: 'Overview', href: '#overview' }];
+    const links: MicrositeNavLink[] = [{ label: 'Highlights', href: '#overview' }];
     if (project.amenities.length > 0) links.push({ label: 'Amenities', href: '#amenities' });
     if (project.specifications.length > 0) links.push({ label: 'Specs', href: '#specifications' });
     if (project.gallery.length > 0) links.push({ label: 'Gallery', href: '#gallery' });
@@ -48,6 +46,31 @@ export function ProjectMicrositePage() {
       links.push({ label: 'Masterplan', href: '#masterplan' });
     }
     return links;
+  }, [project]);
+
+  const highlightsData = useMemo<ProjectHighlightsSectionData | null>(() => {
+    if (!project) return null;
+    if (project.highlightsSection) {
+      return {
+        ...project.highlightsSection,
+        slides:
+          project.highlightsSection.slides && project.highlightsSection.slides.length > 0
+            ? project.highlightsSection.slides
+            : project.gallery,
+      };
+    }
+    return {
+      eyebrow: 'Project Highlights',
+      headline: project.subtitle,
+      introduction: project.overviewParagraphs?.[0] ?? project.summary,
+      description: project.overviewParagraphs?.[1],
+      locationLabel: project.locationLabel,
+      demoLabel: project.isDemoData ? 'Demo Data' : undefined,
+      highlights: project.highlights,
+      stats: project.stats,
+      cta: { label: 'Enquire Now', href: '#enquire' },
+      slides: project.gallery,
+    };
   }, [project]);
 
   if (!project) {
@@ -87,6 +110,8 @@ export function ProjectMicrositePage() {
     ...(project.theme?.surfaceColor ? ({ '--re-canvas': project.theme.surfaceColor } as CSSProperties) : {}),
   };
 
+  const hasSplitHighlights = Boolean(highlightsData && (highlightsData.slides?.length ?? 0) > 0);
+
   return (
     <div id="top" style={themeStyle} className="flex min-h-svh flex-col bg-canvas text-ink">
       <SkipLink targetId="microsite-main" />
@@ -99,17 +124,15 @@ export function ProjectMicrositePage() {
       <main id="microsite-main" className="flex-1">
         <MicrositeHero project={project} />
 
-        <MicrositeOverview project={project} />
-
-        {project.stats && project.stats.length > 0 ? (
-          <StatsSection
-            stats={project.stats.map((item) => ({
-              ...item,
-              detail: item.detail ?? 'Demo Data',
-            }))}
-            demoLabel="Project Metrics · Demo Data"
+        {hasSplitHighlights && highlightsData ? (
+          <ProjectHighlightsSection
+            data={highlightsData}
+            isDemoData={project.isDemoData}
+            sectionId="overview"
           />
-        ) : null}
+        ) : (
+          <MicrositeOverview project={project} />
+        )}
 
         {project.showcase ? (
           <EditorialShowcaseSection
@@ -134,7 +157,8 @@ export function ProjectMicrositePage() {
 
         <SpecificationsSection specifications={project.specifications} />
 
-        <GalleryLightboxSection gallery={project.gallery} />
+        {/* Full cinematic horizontal ScrollTrigger gallery preserved without duplicating the compact stack */}
+        <GalleryLightboxSection gallery={project.gallery} showStack={!hasSplitHighlights} />
 
         {project.location ? (
           <LocationConnectivitySection
