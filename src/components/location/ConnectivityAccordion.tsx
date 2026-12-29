@@ -4,13 +4,16 @@ import { LANDMARK_CATEGORY_META, LANDMARK_CATEGORY_ORDER } from '@/data/connecti
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { MOTION_EASE } from '@/lib/motion';
 import type { LandmarkCategory, LocationLandmark } from '@/types';
+import { LANDMARK_ICON_MAP } from './landmarkIcons';
 
 export interface ConnectivityAccordionProps {
   readonly landmarks: readonly LocationLandmark[];
   readonly expandedCategories: readonly LandmarkCategory[];
   readonly onToggleCategory: (category: LandmarkCategory) => void;
   readonly selectedLandmarkId: string | null;
+  readonly hoveredLandmarkId?: string | null;
   readonly onSelectLandmark: (landmark: LocationLandmark) => void;
+  readonly onHoverLandmark?: (landmarkId: string | null) => void;
 }
 
 export function ConnectivityAccordion({
@@ -18,7 +21,9 @@ export function ConnectivityAccordion({
   expandedCategories,
   onToggleCategory,
   selectedLandmarkId,
+  hoveredLandmarkId = null,
   onSelectLandmark,
+  onHoverLandmark,
 }: ConnectivityAccordionProps) {
   const reducedMotion = useReducedMotion();
 
@@ -81,20 +86,42 @@ export function ConnectivityAccordion({
                     <ul className="divide-y divide-border/70">
                       {items.map((landmark) => {
                         const isSelected = landmark.id === selectedLandmarkId;
+                        const isHovered = landmark.id === hoveredLandmarkId;
+                        const Icon = landmark.icon
+                          ? LANDMARK_ICON_MAP[landmark.icon]
+                          : LANDMARK_ICON_MAP[meta.defaultIcon];
+
                         return (
                           <li key={landmark.id}>
                             <button
                               type="button"
                               aria-pressed={isSelected}
+                              onPointerEnter={(event) => {
+                                if (event.pointerType === 'mouse') {
+                                  onHoverLandmark?.(landmark.id);
+                                }
+                              }}
+                              onPointerLeave={(event) => {
+                                if (event.pointerType === 'mouse') {
+                                  onHoverLandmark?.(null);
+                                }
+                              }}
+                              onFocus={() => onHoverLandmark?.(landmark.id)}
+                              onBlur={() => onHoverLandmark?.(null)}
                               onClick={() => onSelectLandmark(landmark)}
                               className={`flex w-full cursor-pointer items-center justify-between gap-3 px-4 py-3 text-left transition-colors sm:px-5 ${
                                 isSelected
-                                  ? 'border-l-[3px] border-l-accent bg-accent-soft/70 text-ink'
-                                  : 'border-l-[3px] border-l-transparent hover:bg-surface-muted/80'
+                                  ? 'border-l-[3px] border-l-accent bg-accent-soft/75 text-ink'
+                                  : isHovered
+                                    ? 'border-l-[3px] border-l-[#2E4C61] bg-[#E3ECF1]/65 text-ink'
+                                    : 'border-l-[3px] border-l-transparent hover:bg-surface-muted/80'
                               }`}
                             >
-                              <span className="min-w-0 truncate text-sm font-medium text-ink">
-                                {landmark.name}
+                              <span className="flex min-w-0 items-center gap-2.5">
+                                <Icon className="h-3.5 w-3.5 shrink-0 text-ink-muted" aria-hidden="true" />
+                                <span className="truncate text-sm font-medium text-ink">
+                                  {landmark.name}
+                                </span>
                               </span>
 
                               <span className="flex shrink-0 items-center gap-2 font-mono text-[11px] text-ink-secondary">
@@ -124,7 +151,7 @@ export function ConnectivityAccordion({
                     </ul>
                   ) : (
                     <p className="px-5 py-3 text-xs text-ink-muted">
-                      No illustrative destinations listed in this category.
+                      No destinations configured in this category.
                     </p>
                   )}
                 </motion.div>

@@ -27,7 +27,13 @@ export {
   resolveLandmarkPosition,
   resolveRoutePath,
   SCHEMATIC_VIEWBOX,
+  studioDocumentToLandmarks,
+  studioDocumentToMapConfig,
   SYLVAN_GROVE_CONNECTIVITY_MAP,
+  SYLVAN_GROVE_DEMO_ARTWORK,
+  SYLVAN_GROVE_DEMO_DESTINATIONS,
   SYLVAN_GROVE_DEMO_LANDMARKS,
+  SYLVAN_GROVE_DEMO_ROUTES,
+  SYLVAN_GROVE_STUDIO_DOCUMENT,
 } from './connectivity';
 export type { LandmarkCategoryMeta } from './connectivity';

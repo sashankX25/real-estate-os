@@ -7,7 +7,19 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Clock, MapPin, Maximize2, Minimize2, Minus, Navigation, Plus, RotateCcw, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  Clock,
+  Focus,
+  MapPin,
+  Maximize2,
+  Minimize2,
+  Minus,
+  Navigation,
+  Plus,
+  RotateCcw,
+  X,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import {
   LANDMARK_CATEGORY_META,
@@ -16,21 +28,31 @@ import {
   SCHEMATIC_VIEWBOX,
 } from '@/data/connectivity';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import {
+  buildRouteSvgPath,
+  computeFitViewportTransform,
+  computeNormalizedBounds,
+} from '@/lib/connectivity';
 import { MOTION_EASE } from '@/lib/motion';
 import type { ConnectivityMapConfig, LocationLandmark } from '@/types';
+import { ConnectivityArtworkLayer } from './ConnectivityArtworkLayer';
+import { LANDMARK_ICON_MAP } from './landmarkIcons';
 
 export interface ConnectivitySvgMapProps {
   readonly mapConfig: ConnectivityMapConfig;
   readonly landmarks: readonly LocationLandmark[];
   readonly selectedLandmarkId: string | null;
+  readonly hoveredLandmarkId?: string | null;
   readonly onSelectLandmark: (landmark: LocationLandmark | null) => void;
+  readonly onHoverLandmark?: (landmarkId: string | null) => void;
   readonly isFullscreen?: boolean;
   readonly onToggleFullscreen?: () => void;
   readonly isDemoData?: boolean;
+  readonly replayKey?: number;
 }
 
 const MIN_ZOOM = 1;
-const MAX_ZOOM = 2.8;
+const MAX_ZOOM = 3;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
@@ -40,10 +62,13 @@ export function ConnectivitySvgMap({
   mapConfig,
   landmarks,
   selectedLandmarkId,
+  hoveredLandmarkId = null,
   onSelectLandmark,
+  onHoverLandmark,
   isFullscreen = false,
   onToggleFullscreen,
   isDemoData = true,
+  replayKey = 0,
 }: ConnectivitySvgMapProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
@@ -51,6 +76,7 @@ export function ConnectivitySvgMap({
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isPanning, setIsPanning] = useState(false);
+  const [showInset, setShowInset] = useState(Boolean(mapConfig.showRegionalInset ?? true));
   const dragOriginRef = useRef<{ cx: number; cy: number; px: number; py: number } | null>(null);
 
   const width = mapConfig.viewBoxWidth || SCHEMATIC_VIEWBOX.width;
@@ -60,6 +86,32 @@ export function ConnectivitySvgMap({
     y: mapConfig.projectPoint.y * height,
   };
 
+  // Hover preview overrides the locked selection temporarily; exiting restores locked selection.
+  const activeLandmarkId = hoveredLandmarkId ?? selectedLandmarkId;
+  const isPreviewingHover = Boolean(hoveredLandmarkId && hoveredLandmarkId !== selectedLandmarkId);
+  const activeIndex = landmarks.findIndex((l) => l.id === activeLandmarkId);
+  const activeLandmark = activeIndex >= 0 ? landmarks[activeIndex] : null;
+
+  const activeRoutePath = activeLandmark
+    ? (() => {
+        if (activeLandmark.routeWaypoints && activeLandmark.routeWaypoints.length >= 2) {
+          return buildRouteSvgPath(
+            activeLandmark.routeWaypoints,
+            activeLandmark.routeSmoothing ?? 'balanced',
+            width,
+            height,
+          );
+        }
+        const norm = resolveLandmarkPosition(
+          activeLandmark,
+          activeIndex,
+          landmarks.length,
+          mapConfig.projectPoint,
+        );
+        return resolveRoutePath(activeLandmark, originPx, { x: norm.x * width, y: norm.y * height });
+      })()
+    : null;
+
   const clampPan = useCallback((nx: number, ny: number, scale: number) => {
     const vp = viewportRef.current;
     if (!vp || scale <= 1) return { x: 0, y: 0 };
@@ -68,7 +120,7 @@ export function ConnectivitySvgMap({
     return { x: clamp(nx, -maxX, maxX), y: clamp(ny, -maxY, maxY) };
   }, []);
 
-  // Native non-passive wheel listener so zooming inside the map never triggers passive warnings.
+  // Native non-passive wheel zoom listener
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -83,16 +135,32 @@ export function ConnectivitySvgMap({
     return () => vp.removeEventListener('wheel', onWheel);
   }, [zoom, clampPan]);
 
+  const handleFitActive = useCallback(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    if (!activeLandmark) {
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      return;
+    }
+    const pts = activeLandmark.routeWaypoints && activeLandmark.routeWaypoints.length >= 2
+      ? activeLandmark.routeWaypoints
+      : [
+          mapConfig.projectPoint,
+          resolveLandmarkPosition(activeLandmark, activeIndex, landmarks.length, mapConfig.projectPoint),
+        ];
+    const bounds = computeNormalizedBounds(pts);
+    if (!bounds) return;
+    const fit = computeFitViewportTransform(bounds, vp.clientWidth, vp.clientHeight, 0.28, MIN_ZOOM, 2.4);
+    setZoom(fit.zoom);
+    setPan(fit.pan);
+  }, [activeLandmark, activeIndex, landmarks.length, mapConfig.projectPoint]);
+
   const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || zoom <= 1) return;
     event.currentTarget.setPointerCapture(event.pointerId);
     setIsPanning(true);
-    dragOriginRef.current = {
-      cx: event.clientX,
-      cy: event.clientY,
-      px: pan.x,
-      py: pan.y,
-    };
+    dragOriginRef.current = { cx: event.clientX, cy: event.clientY, px: pan.x, py: pan.y };
   };
 
   const handlePointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -131,34 +199,107 @@ export function ConnectivitySvgMap({
     }
   };
 
-  const selectedIndex = landmarks.findIndex((l) => l.id === selectedLandmarkId);
-  const selectedLandmark = selectedIndex >= 0 ? landmarks[selectedIndex] : null;
-  const selectedRoutePath = selectedLandmark
-    ? (() => {
-        const norm = resolveLandmarkPosition(
-          selectedLandmark,
-          selectedIndex,
-          landmarks.length,
-          mapConfig.projectPoint,
-        );
-        return resolveRoutePath(selectedLandmark, originPx, { x: norm.x * width, y: norm.y * height });
-      })()
-    : null;
+  const pinScale = clamp(1 / Math.sqrt(zoom), 0.62, 1);
 
-  const pinScale = clamp(1 / Math.sqrt(zoom), 0.65, 1);
+  // Compute inset viewport box rectangle (normalized 0..1) when zoomed in.
+  const vpW = viewportRef.current?.clientWidth || width;
+  const vpH = viewportRef.current?.clientHeight || height;
+  const insetBoxW = 1 / zoom;
+  const insetBoxH = 1 / zoom;
+  const insetBoxX = clamp(0.5 - insetBoxW / 2 - pan.x / (vpW * zoom), 0, 1 - insetBoxW);
+  const insetBoxY = clamp(0.5 - insetBoxH / 2 - pan.y / (vpH * zoom), 0, 1 - insetBoxH);
+
+  const renderInfoCardContent = (landmark: LocationLandmark, compact = false) => {
+    const meta = LANDMARK_CATEGORY_META[landmark.category];
+    const Icon = landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : LANDMARK_ICON_MAP[meta.defaultIcon];
+    return (
+      <>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className="inline-flex items-center gap-1 rounded-xs px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-inverse"
+              style={{ backgroundColor: meta.color }}
+            >
+              <Icon className="h-3 w-3" aria-hidden="true" />
+              {meta.label}
+            </span>
+            {isPreviewingHover ? (
+              <span className="rounded-xs bg-accent-soft px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-accent">
+                Preview
+              </span>
+            ) : null}
+          </div>
+          {!isPreviewingHover ? (
+            <button
+              type="button"
+              onClick={() => onSelectLandmark(null)}
+              aria-label="Close destination card"
+              className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-xs border border-border text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+
+        <h3 className={`mt-2 font-display font-medium leading-tight text-ink ${compact ? 'text-2xl' : 'text-2xl'}`}>
+          {landmark.name}
+        </h3>
+
+        {landmark.description ? (
+          <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
+            {landmark.description}
+          </p>
+        ) : null}
+
+        <div className="mt-3 flex flex-wrap items-center gap-2.5 border-t border-border pt-2.5 font-mono text-xs text-ink">
+          {typeof landmark.distanceKm === 'number' ? (
+            <span className="inline-flex items-center gap-1">
+              <Navigation className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+              {landmark.distanceKm.toFixed(1)} km
+            </span>
+          ) : null}
+          {typeof landmark.driveTimeMinutes === 'number' ? (
+            <span className="inline-flex items-center gap-1 rounded-xs bg-accent-soft px-2 py-0.5 text-accent">
+              <Clock className="h-3 w-3" aria-hidden="true" />
+              ~{landmark.driveTimeMinutes} min
+            </span>
+          ) : null}
+          {landmark.distanceVerified ? (
+            <span className="ml-auto inline-flex items-center gap-1 font-mono text-[10px] font-medium text-status-available">
+              <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
+              Verified
+            </span>
+          ) : isDemoData ? (
+            <Badge tone="neutral" className="ml-auto text-[9px]">
+              Demo
+            </Badge>
+          ) : null}
+        </div>
+      </>
+    );
+  };
 
   return (
     <div
-      className={`relative flex flex-col overflow-hidden rounded-sm border border-border-strong bg-[#F4EFE5] ${
+      className={`relative flex flex-col overflow-hidden rounded-sm border border-border-strong bg-[#F5F1E8] ${
         isFullscreen ? 'h-full w-full' : 'w-full'
       }`}
     >
-      {/* Map top toolbar */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-2 p-3 sm:p-4">
-        <div className="pointer-events-auto inline-flex items-center gap-2 rounded-sm border border-border-strong/80 bg-canvas/92 px-3 py-1.5 shadow-xs backdrop-blur-xs">
-          <span className="h-2 w-2 rounded-full bg-brand" aria-hidden="true" />
-          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink">
-            Schematic Map · {isDemoData ? 'Demo Illustration' : 'Overview'}
+      {/* Top map toolbar */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 p-2.5 sm:p-4">
+        <div className="pointer-events-auto inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-border-strong/80 bg-canvas/94 px-2.5 py-1.5 shadow-xs backdrop-blur-xs sm:px-3">
+          <span
+            className="h-2 w-2 shrink-0 rounded-full"
+            style={{ backgroundColor: mapConfig.artworkUrl ? '#1F553E' : '#2E4C61' }}
+            aria-hidden="true"
+          />
+          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink sm:hidden">
+            {mapConfig.artworkUrl ? 'Custom Map' : 'Demo Map'}
+          </span>
+          <span className="hidden font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink sm:inline">
+            {mapConfig.artworkUrl
+              ? 'Custom Map Artwork'
+              : 'Demo Schematic Map · Illustrative'}
           </span>
         </div>
 
@@ -166,7 +307,7 @@ export function ConnectivitySvgMap({
           <div
             role="group"
             aria-label="Map zoom controls"
-            className="inline-flex items-center rounded-sm border border-border-strong/80 bg-canvas/94 p-0.5 shadow-xs backdrop-blur-xs"
+            className="inline-flex items-center rounded-sm border border-border-strong/80 bg-canvas/95 p-0.5 shadow-xs backdrop-blur-xs"
           >
             <button
               type="button"
@@ -183,7 +324,7 @@ export function ConnectivitySvgMap({
             >
               <Minus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <span className="min-w-[2.9rem] text-center font-mono text-[11px] font-medium text-ink">
+            <span className="hidden min-w-[2.9rem] text-center font-mono text-[11px] font-medium text-ink sm:inline">
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -195,6 +336,17 @@ export function ConnectivitySvgMap({
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+            {activeLandmark ? (
+              <button
+                type="button"
+                onClick={handleFitActive}
+                aria-label="Fit selected route in view"
+                title="Fit selected route"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs border-l border-border text-ink-secondary transition-colors hover:bg-surface-muted hover:text-brand"
+              >
+                <Focus className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => {
@@ -214,7 +366,7 @@ export function ConnectivitySvgMap({
               type="button"
               onClick={onToggleFullscreen}
               aria-label={isFullscreen ? 'Exit fullscreen map' : 'Open fullscreen map'}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-border-strong/80 bg-canvas/94 text-ink shadow-xs backdrop-blur-xs transition-colors hover:bg-brand hover:text-ink-inverse"
+              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-border-strong/80 bg-canvas/95 text-ink shadow-xs backdrop-blur-xs transition-colors hover:bg-brand hover:text-ink-inverse"
             >
               {isFullscreen ? (
                 <Minimize2 className="h-4 w-4" aria-hidden="true" />
@@ -226,32 +378,31 @@ export function ConnectivitySvgMap({
         </div>
       </div>
 
-      {/* Interactive SVG schematic viewport */}
+      {/* Interactive SVG viewport */}
       <div
         ref={viewportRef}
         tabIndex={0}
         role="region"
-        aria-label="Interactive schematic connectivity map. Use plus and minus to zoom, zero to reset, or click markers to animate routes."
+        aria-label="Interactive connectivity map. Hover or click markers to animate routes; press plus/minus to zoom and zero to reset."
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerUp}
         onKeyDown={handleKeyDown}
         className={`relative w-full overflow-hidden select-none focus-visible:outline-offset-[-2px] ${
-          isFullscreen ? 'flex-1 min-h-[360px]' : 'aspect-[16/10] sm:aspect-[16/10]'
+          isFullscreen ? 'min-h-[360px] flex-1' : ''
         } ${zoom > 1 ? (isPanning ? 'cursor-grabbing touch-none' : 'cursor-grab touch-none') : 'cursor-default'}`}
+        style={isFullscreen ? undefined : { aspectRatio: `${width} / ${height}` }}
       >
         <div
           className={`h-full w-full origin-center ${
-            isPanning || reducedMotion ? '' : 'transition-transform duration-200 ease-out'
+            isPanning || reducedMotion ? '' : 'transition-transform duration-300 ease-out'
           }`}
-          style={{
-            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
-          }}
+          style={{ transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})` }}
         >
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            preserveAspectRatio="xMidYMid slice"
+            preserveAspectRatio="xMidYMid meet"
             className="block h-full w-full"
           >
             <defs>
@@ -259,214 +410,52 @@ export function ConnectivitySvgMap({
                 <path
                   d="M 60 0 L 0 0 0 60"
                   fill="none"
-                  stroke="#DED7C8"
+                  stroke="#DBD4C6"
                   strokeWidth="0.7"
-                  strokeOpacity="0.6"
+                  strokeOpacity="0.65"
                 />
               </pattern>
-              <filter id="re-gold-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="4" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
             </defs>
 
-            {/* Parchment base & delicate architectural grid */}
-            <rect width={width} height={height} fill="#F4EFE5" />
-            <rect width={width} height={height} fill="url(#re-carto-grid)" />
+            <ConnectivityArtworkLayer mapConfig={mapConfig} width={width} height={height} />
 
-            {/* Soft illustrative landscape reserves / green belts */}
-            <path
-              d="M -20 420 Q 110 350, 210 410 T 390 540 L 390 620 L -20 620 Z"
-              fill="#E2ECE4"
-              fillOpacity="0.82"
-            />
-            <path
-              d="M 610 -20 Q 740 80, 860 55 T 990 150 L 990 -20 Z"
-              fill="#E0EAE2"
-              fillOpacity="0.78"
-            />
-            <ellipse cx="485" cy="185" rx="95" ry="44" fill="#E6EFE8" fillOpacity="0.7" />
-            <ellipse cx="800" cy="465" rx="115" ry="52" fill="#E4EDE6" fillOpacity="0.65" />
-
-            {/* Calm illustrative water ribbon */}
-            <path
-              d="M 40 590 C 120 510, 170 465, 215 405 C 265 340, 290 250, 260 150 C 242 90, 220 40, 185 -10"
-              fill="none"
-              stroke="#CEDCD9"
-              strokeWidth="12"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 40 590 C 120 510, 170 465, 215 405 C 265 340, 290 250, 260 150 C 242 90, 220 40, 185 -10"
-              fill="none"
-              stroke="#DDE7E4"
-              strokeWidth="3"
-              strokeLinecap="round"
-            />
-
-            {/* Illustrative outer ring road arc */}
-            <path
-              d="M 95 215 C 195 95, 580 55, 835 165 C 910 255, 895 450, 765 535"
-              fill="none"
-              stroke="#CFC6B4"
-              strokeWidth="10"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 95 215 C 195 95, 580 55, 835 165 C 910 255, 895 450, 765 535"
-              fill="none"
-              stroke="#FAF8F4"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 95 215 C 195 95, 580 55, 835 165 C 910 255, 895 450, 765 535"
-              fill="none"
-              stroke="#B8AE9A"
-              strokeWidth="1.2"
-              strokeDasharray="6 6"
-            />
-
-            {/* Secondary arterial roads */}
-            <path
-              d="M 210 155 C 325 220, 410 278, 442 312 C 495 368, 575 415, 685 480"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="7"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 355 45 C 385 160, 415 245, 442 312 C 465 368, 495 442, 520 565"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="6.5"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 442 312 C 510 296, 585 262, 695 200 C 750 168, 795 142, 855 112"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="6"
-              strokeLinecap="round"
-            />
-            <path
-              d="M 308 450 C 350 422, 398 378, 442 312"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="5.5"
-              strokeLinecap="round"
-            />
-
-            {/* Primary east–west expressway casing */}
-            <path
-              d="M -20 262 C 145 268, 285 292, 442 312 C 590 330, 745 316, 980 342"
-              fill="none"
-              stroke="#C9BFA9"
-              strokeWidth="16"
-              strokeLinecap="round"
-            />
-            <path
-              d="M -20 262 C 145 268, 285 292, 442 312 C 590 330, 745 316, 980 342"
-              fill="none"
-              stroke="#FAF8F4"
-              strokeWidth="11"
-              strokeLinecap="round"
-            />
-            <path
-              d="M -20 262 C 145 268, 285 292, 442 312 C 590 330, 745 316, 980 342"
-              fill="none"
-              stroke="#A89A82"
-              strokeWidth="1.2"
-              strokeDasharray="10 8"
-            />
-
-            {/* Subtle schematic rail corridor */}
-            <path
-              d="M 600 590 C 645 450, 680 310, 708 188 C 722 125, 738 65, 755 -10"
-              fill="none"
-              stroke="#8B968F"
-              strokeWidth="2.5"
-              strokeOpacity="0.65"
-            />
-            <path
-              d="M 600 590 C 645 450, 680 310, 708 188 C 722 125, 738 65, 755 -10"
-              fill="none"
-              stroke="#8B968F"
-              strokeWidth="6"
-              strokeDasharray="1.5 11"
-              strokeOpacity="0.55"
-            />
-
-            {/* Refined schematic corridor labels */}
-            <text
-              x="716"
-              y="303"
-              fill="#535B54"
-              fontSize="10"
-              fontWeight="500"
-              letterSpacing="0.14em"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-            >
-              {mapConfig.primaryCorridorLabel.toUpperCase()}
-            </text>
-            <text
-              x="530"
-              y="96"
-              fill="#535B54"
-              fontSize="9.5"
-              letterSpacing="0.12em"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-            >
-              {mapConfig.ringRoadLabel.toUpperCase()}
-            </text>
-            <text
-              x="110"
-              y="252"
-              fill="#535B54"
-              fontSize="9.5"
-              letterSpacing="0.12em"
-              fontFamily="JetBrains Mono, ui-monospace, monospace"
-            >
-              {mapConfig.secondaryCorridorLabel.toUpperCase()}
-            </text>
-
-            {/* Animated gold selected route path */}
-            {selectedLandmark && selectedRoutePath ? (
-              <g key={selectedLandmark.id} aria-hidden="true">
-                {/* Soft amber-gold ambient glow underlay */}
+            {/* Animated route: stroke-dashoffset draw + travelling highlight */}
+            {activeLandmark && activeRoutePath ? (
+              <g key={`${activeLandmark.id}-${replayKey}`} aria-hidden="true">
+                {/* Soft copper-gold ambient halo */}
                 <path
-                  d={selectedRoutePath}
+                  d={activeRoutePath}
                   pathLength={1}
                   fill="none"
                   stroke="#C99A44"
                   strokeWidth="12"
                   strokeLinecap="round"
-                  strokeOpacity="0.34"
+                  strokeOpacity={isPreviewingHover ? 0.24 : 0.34}
                   className={reducedMotion ? undefined : 're-route-draw'}
                 />
-                {/* Primary burnished gold route stroke */}
+                {/* Primary copper-gold route line */}
                 <path
-                  d={selectedRoutePath}
+                  d={activeRoutePath}
                   pathLength={1}
                   fill="none"
-                  stroke="#9B6E1F"
-                  strokeWidth="5"
+                  stroke={isPreviewingHover ? '#4E6B80' : '#9B6E1F'}
+                  strokeWidth={isPreviewingHover ? '4' : '4.8'}
                   strokeLinecap="round"
                   className={reducedMotion ? undefined : 're-route-draw'}
                 />
-                {/* Delicate ivory highlight thread */}
-                <path
-                  d={selectedRoutePath}
-                  fill="none"
-                  stroke="#FAF8F4"
-                  strokeWidth="1.2"
-                  strokeOpacity="0.7"
-                  strokeDasharray="6 8"
-                  strokeLinecap="round"
-                />
+                {/* Travelling luminous highlight */}
+                {!reducedMotion ? (
+                  <path
+                    d={activeRoutePath}
+                    pathLength={1}
+                    fill="none"
+                    stroke="#FAF8F4"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    strokeOpacity="0.92"
+                    className="re-route-travel"
+                  />
+                ) : null}
               </g>
             ) : null}
 
@@ -482,7 +471,8 @@ export function ConnectivitySvgMap({
               const px = norm.x * width;
               const py = norm.y * height;
               const isSelected = landmark.id === selectedLandmarkId;
-              const r = isSelected ? 17 : 13;
+              const isActive = landmark.id === activeLandmarkId;
+              const r = isActive ? 17 : 13;
 
               return (
                 <g
@@ -490,8 +480,18 @@ export function ConnectivitySvgMap({
                   transform={`translate(${px}, ${py}) scale(${pinScale})`}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${landmark.name} (${meta.label}${landmark.driveTimeMinutes ? `, ~${landmark.driveTimeMinutes} min demo` : ''})`}
+                  aria-label={`${landmark.name} (${meta.label}${landmark.driveTimeMinutes ? `, ~${landmark.driveTimeMinutes} min` : ''})`}
                   aria-pressed={isSelected}
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === 'mouse') {
+                      onHoverLandmark?.(landmark.id);
+                    }
+                  }}
+                  onPointerLeave={(event) => {
+                    if (event.pointerType === 'mouse') {
+                      onHoverLandmark?.(null);
+                    }
+                  }}
                   onClick={(event) => {
                     event.stopPropagation();
                     onSelectLandmark(landmark);
@@ -505,28 +505,39 @@ export function ConnectivitySvgMap({
                   }}
                   className="cursor-pointer focus:outline-none"
                 >
-                  {isSelected ? (
+                  {/* Destination pulse ring on active marker */}
+                  {isActive && !reducedMotion ? (
                     <circle
-                      r={r + 11}
-                      fill="#C69848"
-                      fillOpacity={0.26}
-                      stroke="#9F7024"
-                      strokeWidth={2}
+                      r={r + 4}
+                      fill="none"
+                      stroke={isPreviewingHover ? '#2E4C61' : '#9B6E1F'}
+                      strokeWidth={2.5}
+                      className="re-dest-pulse"
+                    />
+                  ) : null}
+
+                  {isActive ? (
+                    <circle
+                      r={r + 10}
+                      fill={isPreviewingHover ? '#2E4C61' : '#C99A44'}
+                      fillOpacity={0.22}
+                      stroke={isPreviewingHover ? '#2E4C61' : '#9B6E1F'}
+                      strokeWidth={1.8}
                     />
                   ) : null}
 
                   <circle r={r + 2} cy={2.5} fill="#15251F" fillOpacity={0.18} />
                   <circle
                     r={r}
-                    fill={isSelected ? '#9F7024' : meta.color}
+                    fill={isActive ? (isPreviewingHover ? '#2E4C61' : '#9B6E1F') : meta.color}
                     stroke="#FAF8F4"
-                    strokeWidth={isSelected ? 3 : 2.2}
+                    strokeWidth={isActive ? 3 : 2.2}
                   />
                   <text
                     textAnchor="middle"
                     dominantBaseline="central"
                     fill="#FAF8F4"
-                    fontSize={isSelected ? 11.5 : 9.5}
+                    fontSize={isActive ? 11.5 : 9.5}
                     fontWeight="600"
                     fontFamily="JetBrains Mono, ui-monospace, monospace"
                     style={{ pointerEvents: 'none' }}
@@ -543,7 +554,7 @@ export function ConnectivitySvgMap({
                 r="28"
                 fill="#1A3128"
                 fillOpacity="0.14"
-                stroke="#9F7024"
+                stroke="#9B6E1F"
                 strokeWidth="1.5"
                 strokeDasharray="4 4"
               />
@@ -551,9 +562,9 @@ export function ConnectivitySvgMap({
               <circle r="6" fill="#D5B26E" />
               <g transform="translate(0, -35)">
                 <rect
-                  x="-76"
+                  x="-78"
                   y="-14"
-                  width="152"
+                  width="156"
                   height="24"
                   rx="3"
                   fill="#15251F"
@@ -576,15 +587,15 @@ export function ConnectivitySvgMap({
               </g>
             </g>
 
-            {/* Delicate architectural compass rose */}
-            <g transform={`translate(${width - 52}, ${height - 56})`} opacity="0.82" aria-hidden="true">
-              <circle r="20" fill="#FAF8F4" fillOpacity="0.88" stroke="#B2A896" strokeWidth="1" />
-              <polygon points="0,-14 4,0 0,-3 -4,0" fill="#7B5822" />
-              <polygon points="0,14 4,0 0,3 -4,0" fill="#1A3128" fillOpacity="0.45" />
+            {/* Architectural compass rose */}
+            <g transform={`translate(${width - 46}, ${height - 50})`} opacity="0.86" aria-hidden="true">
+              <circle r="19" fill="#FAF8F4" fillOpacity="0.9" stroke="#B2A896" strokeWidth="1" />
+              <polygon points="0,-13 3.5,0 0,-2.5 -3.5,0" fill="#8C5C1C" />
+              <polygon points="0,13 3.5,0 0,2.5 -3.5,0" fill="#2E4C61" fillOpacity="0.55" />
               <text
-                y="-23"
+                y="-22"
                 textAnchor="middle"
-                fill="#535B54"
+                fill="#3C505D"
                 fontSize="8.5"
                 fontWeight="600"
                 fontFamily="JetBrains Mono, ui-monospace, monospace"
@@ -595,76 +606,66 @@ export function ConnectivitySvgMap({
           </svg>
         </div>
 
-        {/* Floating selected destination info card (sm+ & fullscreen) / docked below map on mobile */}
-        <AnimatePresence>
-          {selectedLandmark ? (
+        {/* Optional regional overview inset (bottom-right, shown cleanly on sm+ when zoomed or toggled) */}
+        {showInset && zoom > 1.05 ? (
+          <div className="pointer-events-auto absolute bottom-3 right-3 z-20 hidden w-[124px] overflow-hidden rounded-sm border border-border-strong bg-canvas/94 p-1 shadow-sm backdrop-blur-xs sm:block sm:bottom-4 sm:right-4">
+            <div className="mb-0.5 flex items-center justify-between px-1">
+              <span className="font-mono text-[8px] uppercase tracking-[0.12em] text-ink-muted">
+                Overview
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowInset(false)}
+                aria-label="Hide overview inset"
+                className="cursor-pointer text-ink-muted hover:text-ink"
+              >
+                <X className="h-2.5 w-2.5" aria-hidden="true" />
+              </button>
+            </div>
+            <svg viewBox="0 0 100 62" className="block w-full rounded-xs bg-[#EDE8DD]">
+              <circle
+                cx={mapConfig.projectPoint.x * 100}
+                cy={mapConfig.projectPoint.y * 62}
+                r="3.2"
+                fill="#1A3128"
+              />
+              <rect
+                x={insetBoxX * 100}
+                y={insetBoxY * 62}
+                width={insetBoxW * 100}
+                height={insetBoxH * 62}
+                fill="#9B6E1F"
+                fillOpacity="0.18"
+                stroke="#9B6E1F"
+                strokeWidth="1.4"
+              />
+            </svg>
+          </div>
+        ) : null}
+
+        {/* Floating destination info card (sm+ & fullscreen) */}
+        <AnimatePresence mode="wait">
+          {activeLandmark ? (
             <motion.div
-              key={selectedLandmark.id}
-              initial={reducedMotion ? false : { opacity: 0, y: 12 }}
+              key={activeLandmark.id}
+              initial={reducedMotion ? false : { opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
-              exit={reducedMotion ? undefined : { opacity: 0, y: 8 }}
-              transition={{ duration: 0.25, ease: MOTION_EASE.editorial }}
+              exit={reducedMotion ? undefined : { opacity: 0, y: 6 }}
+              transition={{ duration: 0.22, ease: MOTION_EASE.editorial }}
               role="status"
               aria-live="polite"
               className={
                 isFullscreen
-                  ? 'absolute bottom-3 left-3 right-3 z-20 rounded-sm border border-border-strong bg-canvas/96 p-4 shadow-md backdrop-blur-md sm:bottom-4 sm:left-4 sm:right-auto sm:w-[310px]'
-                  : 'hidden sm:block sm:absolute sm:bottom-4 sm:left-4 sm:z-20 sm:w-[310px] sm:rounded-sm sm:border sm:border-border-strong sm:bg-canvas/96 sm:p-4 sm:shadow-md sm:backdrop-blur-md'
+                  ? 'absolute bottom-3 left-3 right-3 z-20 rounded-sm border border-border-strong bg-canvas/96 p-4 shadow-md backdrop-blur-md sm:bottom-4 sm:left-4 sm:right-auto sm:w-[318px]'
+                  : 'hidden sm:absolute sm:bottom-4 sm:left-4 sm:z-20 sm:block sm:w-[318px] sm:rounded-sm sm:border sm:border-border-strong sm:bg-canvas/96 sm:p-4 sm:shadow-md sm:backdrop-blur-md'
               }
             >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span
-                    className="inline-flex items-center rounded-xs px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-inverse"
-                    style={{ backgroundColor: LANDMARK_CATEGORY_META[selectedLandmark.category].color }}
-                  >
-                    {LANDMARK_CATEGORY_META[selectedLandmark.category].label}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onSelectLandmark(null)}
-                  aria-label="Close destination card"
-                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-xs border border-border text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-
-              <h3 className="mt-2.5 font-display text-2xl font-medium leading-tight text-ink">
-                {selectedLandmark.name}
-              </h3>
-
-              {selectedLandmark.description ? (
-                <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                  {selectedLandmark.description}
-                </p>
-              ) : null}
-
-              <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-3 font-mono text-xs text-ink">
-                {typeof selectedLandmark.distanceKm === 'number' ? (
-                  <span className="inline-flex items-center gap-1">
-                    <Navigation className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                    {selectedLandmark.distanceKm.toFixed(1)} km
-                  </span>
-                ) : null}
-                {typeof selectedLandmark.driveTimeMinutes === 'number' ? (
-                  <span className="inline-flex items-center gap-1 rounded-xs bg-accent-soft px-2 py-0.5 text-accent">
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                    ~{selectedLandmark.driveTimeMinutes} min
-                  </span>
-                ) : null}
-                {isDemoData ? (
-                  <Badge tone="neutral" className="ml-auto text-[9px]">
-                    Demo
-                  </Badge>
-                ) : null}
-              </div>
+              {renderInfoCardContent(activeLandmark)}
             </motion.div>
           ) : (
             <div className="pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-1.5 rounded-sm border border-border-strong/80 bg-canvas/92 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-secondary shadow-xs backdrop-blur-xs sm:bottom-4 sm:left-4 sm:inline-flex">
               <MapPin className="h-3 w-3 text-accent" aria-hidden="true" />
-              <span>Select a marker or destination</span>
+              <span>Hover to preview · Click to lock</span>
             </div>
           )}
         </AnimatePresence>
@@ -673,56 +674,14 @@ export function ConnectivitySvgMap({
       {/* Mobile docked destination card (non-fullscreen) */}
       {!isFullscreen ? (
         <div className="border-t border-border-strong bg-canvas p-4 sm:hidden">
-          {selectedLandmark ? (
+          {activeLandmark ? (
             <div role="status" aria-live="polite">
-              <div className="flex items-start justify-between gap-2">
-                <span
-                  className="inline-flex items-center rounded-xs px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink-inverse"
-                  style={{ backgroundColor: LANDMARK_CATEGORY_META[selectedLandmark.category].color }}
-                >
-                  {LANDMARK_CATEGORY_META[selectedLandmark.category].label}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onSelectLandmark(null)}
-                  aria-label="Close destination card"
-                  className="inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-xs border border-border text-ink-secondary"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                </button>
-              </div>
-              <h3 className="mt-2 font-display text-2xl font-medium leading-tight text-ink">
-                {selectedLandmark.name}
-              </h3>
-              {selectedLandmark.description ? (
-                <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                  {selectedLandmark.description}
-                </p>
-              ) : null}
-              <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-border pt-2.5 font-mono text-xs text-ink">
-                {typeof selectedLandmark.distanceKm === 'number' ? (
-                  <span className="inline-flex items-center gap-1">
-                    <Navigation className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                    {selectedLandmark.distanceKm.toFixed(1)} km
-                  </span>
-                ) : null}
-                {typeof selectedLandmark.driveTimeMinutes === 'number' ? (
-                  <span className="inline-flex items-center gap-1 rounded-xs bg-accent-soft px-2 py-0.5 text-accent">
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                    ~{selectedLandmark.driveTimeMinutes} min
-                  </span>
-                ) : null}
-                {isDemoData ? (
-                  <Badge tone="neutral" className="ml-auto text-[9px]">
-                    Demo
-                  </Badge>
-                ) : null}
-              </div>
+              {renderInfoCardContent(activeLandmark, true)}
             </div>
           ) : (
             <p className="inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-secondary">
               <MapPin className="h-3 w-3 text-accent" aria-hidden="true" />
-              <span>Select a marker or destination below</span>
+              <span>Tap a marker or destination below</span>
             </p>
           )}
         </div>

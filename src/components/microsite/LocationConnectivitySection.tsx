@@ -5,8 +5,14 @@ import { ConnectivityAccordion, ConnectivitySvgMap } from '@/components/location
 import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
-import { SCHEMATIC_VIEWBOX } from '@/data/connectivity';
+import {
+  SCHEMATIC_VIEWBOX,
+  studioDocumentToLandmarks,
+  studioDocumentToMapConfig,
+  SYLVAN_GROVE_STUDIO_DOCUMENT,
+} from '@/data/connectivity';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
+import { loadStudioDocumentLocal } from '@/lib/connectivity';
 import type {
   ConnectivityMapConfig,
   LandmarkCategory,
@@ -16,27 +22,35 @@ import type {
 
 export interface LocationConnectivitySectionProps {
   readonly location: ProjectLocationInfo;
+  readonly projectId?: string;
   readonly projectName?: string;
   readonly isDemoData?: boolean;
 }
 
 export function LocationConnectivitySection({
   location,
+  projectId,
   projectName = 'Project Site',
   isDemoData = true,
 }: LocationConnectivitySectionProps) {
   const reducedMotion = useReducedMotion();
-  const initialLandmark = location.landmarks[0] ?? null;
 
-  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string | null>(
-    initialLandmark?.id ?? null,
-  );
-  const [expandedCategories, setExpandedCategories] = useState<readonly LandmarkCategory[]>(
-    initialLandmark ? [initialLandmark.category] : ['connectivity'],
-  );
-  const [fullscreen, setFullscreen] = useState(false);
+  // Merge local Studio overrides (if saved in dev Studio) over default demo document.
+  const studioOverride = useMemo(() => {
+    if (!projectId) return null;
+    if (projectId === SYLVAN_GROVE_STUDIO_DOCUMENT.artwork.projectId) {
+      return loadStudioDocumentLocal(projectId, SYLVAN_GROVE_STUDIO_DOCUMENT);
+    }
+    return null;
+  }, [projectId]);
+
+  const effectiveLandmarks = useMemo<readonly LocationLandmark[]>(() => {
+    if (studioOverride) return studioDocumentToLandmarks(studioOverride);
+    return location.landmarks;
+  }, [studioOverride, location.landmarks]);
 
   const mapConfig = useMemo<ConnectivityMapConfig>(() => {
+    if (studioOverride) return studioDocumentToMapConfig(studioOverride);
     if (location.connectivityMap) return location.connectivityMap;
     return {
       viewBoxWidth: SCHEMATIC_VIEWBOX.width,
@@ -46,11 +60,22 @@ export function LocationConnectivitySection({
       primaryCorridorLabel: 'Primary Highway (Demo)',
       secondaryCorridorLabel: 'Arterial Road (Demo)',
       ringRoadLabel: 'Ring Corridor (Demo)',
+      showRegionalInset: true,
       isDemoData,
     };
-  }, [location.connectivityMap, projectName, isDemoData]);
+  }, [studioOverride, location.connectivityMap, projectName, isDemoData]);
 
-  // Synchronise both panels when selecting from either map marker or accordion row.
+  const initialLandmark = effectiveLandmarks[0] ?? null;
+
+  const [selectedLandmarkId, setSelectedLandmarkId] = useState<string | null>(
+    initialLandmark?.id ?? null,
+  );
+  const [hoveredLandmarkId, setHoveredLandmarkId] = useState<string | null>(null);
+  const [expandedCategories, setExpandedCategories] = useState<readonly LandmarkCategory[]>(
+    initialLandmark ? [initialLandmark.category] : ['connectivity'],
+  );
+  const [fullscreen, setFullscreen] = useState(false);
+
   const handleSelectLandmark = useCallback((landmark: LocationLandmark | null) => {
     if (!landmark) {
       setSelectedLandmarkId(null);
@@ -61,6 +86,17 @@ export function LocationConnectivitySection({
       prev.includes(landmark.category) ? prev : [...prev, landmark.category],
     );
   }, []);
+
+  const handleHoverLandmark = useCallback((landmarkId: string | null) => {
+    setHoveredLandmarkId(landmarkId);
+    if (!landmarkId) return;
+    const match = effectiveLandmarks.find((l) => l.id === landmarkId);
+    if (match) {
+      setExpandedCategories((prev) =>
+        prev.includes(match.category) ? prev : [...prev, match.category],
+      );
+    }
+  }, [effectiveLandmarks]);
 
   const handleToggleCategory = useCallback((category: LandmarkCategory) => {
     setExpandedCategories((prev) =>
@@ -98,7 +134,9 @@ export function LocationConnectivitySection({
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
                 Location &amp; Connectivity
               </p>
-              {isDemoData ? <Badge tone="neutral">Illustrative Demo Data</Badge> : null}
+              {mapConfig.isDemoData ? (
+                <Badge tone="neutral">Illustrative Demo Data</Badge>
+              ) : null}
             </div>
             <h2 className="mt-3 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
               Positioned along emerging corridors.
@@ -114,34 +152,37 @@ export function LocationConnectivitySection({
           </p>
         </div>
 
-        {/* 65% Interactive SVG Map | 35% Synchronized Accordion */}
         <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] lg:items-start">
           <ConnectivitySvgMap
             mapConfig={mapConfig}
-            landmarks={location.landmarks}
+            landmarks={effectiveLandmarks}
             selectedLandmarkId={selectedLandmarkId}
+            hoveredLandmarkId={hoveredLandmarkId}
             onSelectLandmark={handleSelectLandmark}
+            onHoverLandmark={handleHoverLandmark}
             onToggleFullscreen={() => setFullscreen(true)}
-            isDemoData={isDemoData}
+            isDemoData={mapConfig.isDemoData}
           />
 
           <div className="space-y-4">
             <ConnectivityAccordion
-              landmarks={location.landmarks}
+              landmarks={effectiveLandmarks}
               expandedCategories={expandedCategories}
               onToggleCategory={handleToggleCategory}
               selectedLandmarkId={selectedLandmarkId}
+              hoveredLandmarkId={hoveredLandmarkId}
               onSelectLandmark={handleSelectLandmark}
+              onHoverLandmark={handleHoverLandmark}
             />
 
             <p className="font-mono text-[11px] leading-relaxed text-ink-muted">
-              • {location.mapPlaceholderNote}
+              • {location.mapPlaceholderNote} Distances and drive times are admin-entered values,
+              never computed from SVG geometry.
             </p>
           </div>
         </div>
       </Container>
 
-      {/* Accessible Fullscreen Map Dialog */}
       <AnimatePresence>
         {fullscreen ? (
           <motion.div
@@ -161,7 +202,7 @@ export function LocationConnectivitySection({
                   {mapConfig.projectLabel}
                 </span>
                 <span className="hidden font-mono text-[11px] uppercase tracking-[0.12em] text-ink-inverse-muted sm:inline">
-                  · Schematic Connectivity
+                  · Interactive Connectivity
                 </span>
               </div>
               <button
@@ -174,15 +215,17 @@ export function LocationConnectivitySection({
               </button>
             </div>
 
-            <div className="flex-1 min-h-0">
+            <div className="min-h-0 flex-1">
               <ConnectivitySvgMap
                 mapConfig={mapConfig}
-                landmarks={location.landmarks}
+                landmarks={effectiveLandmarks}
                 selectedLandmarkId={selectedLandmarkId}
+                hoveredLandmarkId={hoveredLandmarkId}
                 onSelectLandmark={handleSelectLandmark}
+                onHoverLandmark={handleHoverLandmark}
                 isFullscreen
                 onToggleFullscreen={() => setFullscreen(false)}
-                isDemoData={isDemoData}
+                isDemoData={mapConfig.isDemoData}
               />
             </div>
           </motion.div>

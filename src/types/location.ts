@@ -6,11 +6,93 @@ export type LandmarkCategory =
   | 'education'
   | 'healthcare'
   | 'retail'
+  | 'recreation'
   | 'growth-driver';
 
+export type RouteSmoothingMode = 'sharp' | 'balanced' | 'smooth';
+
+export type LandmarkIconKey =
+  | 'route'
+  | 'train'
+  | 'plane'
+  | 'factory'
+  | 'briefcase'
+  | 'graduation-cap'
+  | 'hospital'
+  | 'shopping-bag'
+  | 'trees'
+  | 'landmark'
+  | 'map-pin'
+  | 'compass';
+
 export interface SchematicPoint {
-  readonly x: number; // Normalized 0..1 relative to schematic map width
-  readonly y: number; // Normalized 0..1 relative to schematic map height
+  readonly x: number; // Normalized 0..1 relative to map artwork width
+  readonly y: number; // Normalized 0..1 relative to map artwork height
+}
+
+/**
+ * Separated map artwork entity (Supabase-ready: `connectivity_maps`).
+ * When `imageUrl` is omitted, the viewer renders the clearly labelled demo schematic SVG.
+ */
+export interface ConnectivityArtwork {
+  readonly id: EntityId;
+  readonly projectId: EntityId;
+  readonly name: string;
+  readonly imageUrl?: string;
+  readonly mimeType?: string;
+  readonly width: number;
+  readonly height: number;
+  readonly projectLabel: string;
+  readonly projectPoint: SchematicPoint;
+  readonly primaryCorridorLabel?: string;
+  readonly secondaryCorridorLabel?: string;
+  readonly ringRoadLabel?: string;
+  readonly showRegionalInset?: boolean;
+  readonly isDemoData: boolean;
+  readonly updatedAt: ISODateString;
+}
+
+/**
+ * Separated route geometry entity (Supabase-ready: `connectivity_routes`).
+ * Stored strictly as normalized 0..1 waypoints; NEVER used to calculate real distances.
+ */
+export interface ConnectivityRoute {
+  readonly id: EntityId;
+  readonly projectId: EntityId;
+  readonly name: string;
+  readonly waypoints: readonly SchematicPoint[];
+  readonly smoothing: RouteSmoothingMode;
+  readonly colorToken?: 'copper' | 'forest' | 'slate';
+  readonly isDemoData?: boolean;
+  readonly updatedAt: ISODateString;
+}
+
+/**
+ * Separated destination record (Supabase-ready: `connectivity_destinations`).
+ * Distance and travel time are strictly admin-entered and verified values.
+ */
+export interface ConnectivityDestination {
+  readonly id: EntityId;
+  readonly projectId: EntityId;
+  readonly name: string;
+  readonly category: LandmarkCategory;
+  readonly description?: string;
+  readonly icon: LandmarkIconKey;
+  readonly position: SchematicPoint;
+  readonly distanceKm?: number;
+  readonly driveTimeMinutes?: number;
+  readonly distanceVerified?: boolean;
+  readonly routeId?: EntityId;
+  readonly isDemoData?: boolean;
+  readonly updatedAt: ISODateString;
+}
+
+/** Complete Studio document persisted locally (or loaded from Supabase repositories later). */
+export interface ConnectivityStudioDocument {
+  readonly version: number;
+  readonly artwork: ConnectivityArtwork;
+  readonly destinations: readonly ConnectivityDestination[];
+  readonly routes: readonly ConnectivityRoute[];
 }
 
 export interface LocationLandmark {
@@ -22,10 +104,16 @@ export interface LocationLandmark {
   readonly driveTimeMinutes?: number;
   readonly coordinates?: GeoPoint;
   readonly description?: string;
+  readonly icon?: LandmarkIconKey;
+  readonly routeId?: EntityId;
+  readonly distanceVerified?: boolean;
   /** Optional normalized coordinates (0..1) for the illustrative SVG schematic map. */
   readonly mapPosition?: SchematicPoint;
-  /** Optional SVG path `d` string in schematic viewBox space (960x600) from project origin to landmark. */
+  /** Optional SVG path `d` string in schematic viewBox space from project origin to landmark. */
   readonly routePath?: string;
+  /** Optional normalized route waypoints (preferred over static routePath when present). */
+  readonly routeWaypoints?: readonly SchematicPoint[];
+  readonly routeSmoothing?: RouteSmoothingMode;
 }
 
 export interface ConnectivityMapConfig {
@@ -36,6 +124,8 @@ export interface ConnectivityMapConfig {
   readonly primaryCorridorLabel: string;
   readonly secondaryCorridorLabel: string;
   readonly ringRoadLabel: string;
+  readonly artworkUrl?: string;
+  readonly showRegionalInset?: boolean;
   readonly isDemoData?: boolean;
 }
 

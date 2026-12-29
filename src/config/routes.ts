@@ -24,5 +24,6 @@ export const ROUTES = {
   },
   dev: {
     masterplanEditor: '/dev/masterplan-editor',
+    connectivityStudio: '/dev/connectivity-studio',
   },
 } as const;
