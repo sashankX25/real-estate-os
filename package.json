@@ -1,0 +1,30 @@
+{
+  "name": "real-estate-os",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Reusable real estate web platform — corporate site, dynamic project microsites, admin CMS, interactive SVG masterplan, and location maps.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc -b --noEmit"
+  },
+  "dependencies": {
+    "framer-motion": "^12.43.0",
+    "gsap": "^3.15.1",
+    "lucide-react": "^0.500.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^4.7.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6"
+  }
+}

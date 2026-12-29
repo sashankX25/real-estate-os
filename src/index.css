@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+@import './styles/tokens.css';
+
+@theme inline {
+  --color-canvas: var(--re-canvas);
+  --color-surface: var(--re-surface);
+  --color-surface-muted: var(--re-surface-muted);
+  --color-surface-elevated: var(--re-surface-elevated);
+  --color-surface-deep: var(--re-surface-deep);
+
+  --color-ink: var(--re-ink);
+  --color-ink-secondary: var(--re-ink-secondary);
+  --color-ink-muted: var(--re-ink-muted);
+  --color-ink-inverse: var(--re-ink-inverse);
+  --color-ink-inverse-muted: var(--re-ink-inverse-muted);
+
+  --color-brand: var(--re-brand);
+  --color-brand-hover: var(--re-brand-hover);
+  --color-brand-soft: var(--re-brand-soft);
+  --color-accent: var(--re-accent);
+  --color-accent-hover: var(--re-accent-hover);
+  --color-accent-soft: var(--re-accent-soft);
+
+  --color-border: var(--re-border);
+  --color-border-strong: var(--re-border-strong);
+  --color-border-inverse: var(--re-border-inverse);
+
+  --color-status-available: var(--re-status-available);
+  --color-status-available-bg: var(--re-status-available-bg);
+  --color-status-reserved: var(--re-status-reserved);
+  --color-status-reserved-bg: var(--re-status-reserved-bg);
+  --color-status-sold: var(--re-status-sold);
+  --color-status-sold-bg: var(--re-status-sold-bg);
+  --color-status-neutral: var(--re-status-neutral);
+  --color-status-neutral-bg: var(--re-status-neutral-bg);
+
+  --font-display: var(--re-font-display);
+  --font-sans: var(--re-font-sans);
+  --font-mono: var(--re-font-mono);
+
+  --radius-xs: var(--re-radius-xs);
+  --radius-sm: var(--re-radius-sm);
+  --radius-md: var(--re-radius-md);
+  --radius-lg: var(--re-radius-lg);
+
+  --shadow-xs: var(--re-shadow-xs);
+  --shadow-sm: var(--re-shadow-sm);
+  --shadow-md: var(--re-shadow-md);
+}
+
+@layer base {
+  html {
+    background-color: var(--re-canvas);
+    color: var(--re-ink);
+    font-family: var(--re-font-sans);
+    scroll-behavior: smooth;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    min-height: 100svh;
+    background-color: var(--re-canvas);
+    color: var(--re-ink);
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-display {
+    font-family: var(--re-font-display);
+  }
+
+  ::selection {
+    background-color: var(--re-brand);
+    color: var(--re-ink-inverse);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--re-accent);
+    outline-offset: 2px;
+  }
+}
+
+/* Global reduced-motion respect across CSS animations, transitions, and smooth scroll */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
