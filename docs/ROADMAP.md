@@ -8,9 +8,10 @@
 - Define domain TypeScript schemas and Supabase repository contract without connecting a live backend.
 - Add minimal health-check home screen, Netlify config, Git setup, and core documentation.
 
-## Phase 1 — Corporate Company Website (Pending Approval)
-- Data-driven corporate homepage, portfolio showcase, company story, and enquiry/contact flows.
-- Scroll-choreographed editorial storytelling with GSAP + ScrollTrigger.
+## Phase 1 — Corporate Company Website (Completed)
+- Data-driven corporate homepage (`CorporateHomePage`) at `/` with `HealthHomePage` preserved at `/status`.
+- Cohesive local WebP architectural imagery, sticky header + mobile drawer, parallax hero, philosophy, animated stats, demo portfolio cards + preview modal, expertise, deep-forest editorial showcase, validated demo enquiry form, and footer.
+- GSAP ScrollTrigger scroll choreography and Framer Motion micro-interactions with reduced-motion degradation.
 
 ## Phase 2 — Dynamic Project Microsite Engine
 - Route-driven microsites at `/projects/:projectSlug` using `MicrositeShell` and per-project themes.

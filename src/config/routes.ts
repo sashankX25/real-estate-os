@@ -1,14 +1,17 @@
 /**
  * Centralized route definitions and builders.
- * Phase 0 mounts only the foundation health route and a clean 404 fallback;
- * corporate, microsite, and admin paths are reserved here for subsequent phases.
+ * Phase 1 mounts the corporate homepage at `/` and retains the Phase 0 health view at `/status`.
+ * Project microsite and admin CMS paths remain reserved for future phases.
  */
 export const ROUTES = {
   root: '/',
+  status: '/status',
   corporate: {
-    projects: '/projects',
-    about: '/about',
-    contact: '/contact',
+    overview: '#overview',
+    projects: '#projects',
+    expertise: '#expertise',
+    showcase: '#showcase',
+    enquire: '#enquire',
   },
   microsite: {
     pattern: '/projects/:projectSlug/*',
