@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { Landmark } from 'lucide-react';
+import { MerakiEmblem } from '@/components/brand/MerakiLogo';
 import { Container } from '@/components/ui/Container';
 import { ROUTES } from '@/config/routes';
 import { cn } from '@/lib/utils';
@@ -25,8 +25,8 @@ export function SiteHeader({ brandName, subtitle, rightSlot, className }: SiteHe
           to={ROUTES.root}
           className="group flex min-w-0 items-center gap-3 text-ink focus-visible:rounded-sm"
         >
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-brand text-ink-inverse transition-colors group-hover:bg-brand-hover">
-            <Landmark className="h-4 w-4" aria-hidden="true" />
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-sm bg-[#1F2421] transition-colors group-hover:bg-[#2A312D]">
+            <MerakiEmblem tone="dark" className="h-6 w-6" />
           </span>
           <span className="min-w-0">
             <span className="block truncate font-display text-xl font-semibold leading-none tracking-[-0.01em] text-ink">

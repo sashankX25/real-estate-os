@@ -1,6 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
-  <rect width="64" height="64" rx="14" fill="#1A3128"/>
-  <path d="M16 46V26L32 16L48 26V46" stroke="#FAF8F4" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter"/>
-  <path d="M26 46V34H38V46" stroke="#A67F45" stroke-width="2.5" stroke-linecap="square"/>
-  <line x1="12" y1="46" x2="52" y2="46" stroke="#FAF8F4" stroke-width="2" stroke-opacity="0.7"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Meraki Prop Solutions">
+  <rect width="64" height="64" rx="12" fill="#1F2421"/>
+  <path d="M12 29.5L32 13L52 29.5" stroke="#C67C5B" stroke-width="4.2" stroke-linecap="square" stroke-linejoin="miter"/>
+  <path d="M21 27.5V49H43V27.5" stroke="#C67C5B" stroke-width="2.4" stroke-opacity="0.35" stroke-linejoin="miter"/>
+  <circle cx="32" cy="31" r="6" stroke="#D58E6D" stroke-width="3.2"/>
+  <path d="M32 37V50.5" stroke="#D58E6D" stroke-width="3.2" stroke-linecap="square"/>
+  <path d="M32 43.5H38.5M32 48.5H36.5" stroke="#D58E6D" stroke-width="3.2" stroke-linecap="square"/>
 </svg>

@@ -48,35 +48,32 @@ export const CORPORATE_NAV_ITEMS: readonly NavItem[] = [
   { label: 'Craft', href: ROUTES.corporate.showcase },
 ];
 
-/**
- * DEMO DATA — Illustrative company profile for Phase 1.
- * Replace with verified client copy or Supabase data in later phases.
- */
 export const DEMO_COMPANY_PROFILE: CompanyProfile = {
-  id: 'demo-company-01',
-  legalName: 'Aranya Landmarks (Demo Entity)',
-  brandName: 'Aranya Landmarks',
+  id: 'company-meraki',
+  legalName: 'Meraki Prop Solutions',
+  brandName: 'Meraki Prop Solutions',
   tagline: 'Architecture grounded in land, longevity, and quiet restraint.',
   summary:
-    'An illustrative real estate development and mandate house shaping plotted sanctuaries, courtyard residences, and boutique commercial addresses across high-growth corridors.',
+    'A real estate development and mandate house presenting plotted sanctuaries, courtyard residences, and boutique commercial addresses. Demo content shown until verified records are entered in CMS.',
   metrics: [
-    { id: 'area', label: 'Developed & Mandated Area', value: '4.2', unit: 'Mn Sq.ft' },
+    { id: 'area', label: 'Developed & Mandated Area', value: '4.2', unit: 'Demo Figure' },
     { id: 'families', label: 'Families & Investors', value: '1,250+', unit: 'Demo Figure' },
-    { id: 'legacy', label: 'Advisory Heritage', value: '14+', unit: 'Years' },
-    { id: 'corridors', label: 'Active Growth Corridors', value: '06', unit: 'Markets' },
+    { id: 'legacy', label: 'Advisory Heritage', value: '14+', unit: 'Demo Figure' },
+    { id: 'corridors', label: 'Active Growth Corridors', value: '06', unit: 'Demo Figure' },
   ],
   contact: {
-    phone: '+91 00000 00000',
-    email: 'enquiries@demo-example.invalid',
-    officeAddress: '100 Demo Boulevard, Indiranagar Placeholder, Bengaluru 560000 (Demo Data)',
-    // Intentionally empty: social links render strictly when real profiles are configured.
+    // Intentionally empty — configure verified details inside Admin CMS → Company Settings.
+    phone: '',
+    email: '',
+    officeAddress: '',
     socialLinks: [],
   },
   seo: {
-    title: 'Aranya Landmarks — Demo Corporate Platform | Real Estate OS',
+    title: 'Meraki Prop Solutions — Real Estate Development & Mandate',
     description:
-      'Editorial corporate homepage demonstration built on Real Estate OS. All company metrics, projects, and contact details are clearly labeled demo data.',
+      'Curated real estate development, mandate advisory, and interactive project microsites by Meraki Prop Solutions.',
   },
+  brandPreset: 'meraki',
   isDemoData: true,
 };
 

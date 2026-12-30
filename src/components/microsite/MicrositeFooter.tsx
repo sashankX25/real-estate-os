@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Landmark } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
+import { MerakiEmblem, MerakiLogo } from '@/components/brand/MerakiLogo';
 import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { Divider } from '@/components/ui/Divider';
@@ -15,6 +16,7 @@ export interface MicrositeFooterProps {
 
 export function MicrositeFooter({ project, company, navItems }: MicrositeFooterProps) {
   const year = new Date().getFullYear();
+  const isMeraki = company.brandName.toLowerCase().includes('meraki');
 
   return (
     <footer className="bg-surface-deep text-ink-inverse">
@@ -22,8 +24,8 @@ export function MicrositeFooter({ project, company, navItems }: MicrositeFooterP
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           <div className="md:col-span-5">
             <a href="#top" className="inline-flex items-center gap-3 text-ink-inverse">
-              <span className="flex h-10 w-10 items-center justify-center rounded-sm border border-ink-inverse/25 bg-ink-inverse/5">
-                <Landmark className="h-4 w-4 text-accent-soft" aria-hidden="true" />
+              <span className="flex h-10 w-10 items-center justify-center rounded-sm border border-ink-inverse/20 bg-ink-inverse/5">
+                <MerakiEmblem tone="dark" className="h-6 w-6" />
               </span>
               <span className="font-display text-2xl font-semibold tracking-[0.01em]">
                 {project.name}
@@ -72,18 +74,29 @@ export function MicrositeFooter({ project, company, navItems }: MicrositeFooterP
 
           <div className="md:col-span-4">
             <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-inverse-muted">
-              Developer &amp; Disclosures
+              Presented By
             </h2>
-            <p className="mt-4 text-sm text-ink-inverse/85">{company.legalName}</p>
+            <div className="mt-4">
+              {company.logo?.url || isMeraki ? (
+                <MerakiLogo
+                  variant="horizontal"
+                  tone="dark"
+                  customLogoUrl={company.logo?.url}
+                  brandName={company.brandName}
+                />
+              ) : (
+                <p className="text-sm text-ink-inverse/85">{company.legalName}</p>
+              )}
+            </div>
             {project.registrations.map((reg) => (
-              <p key={reg.reraNumber} className="mt-2 font-mono text-[11px] text-ink-inverse-muted">
+              <p key={reg.reraNumber} className="mt-3 font-mono text-[11px] text-ink-inverse-muted">
                 {reg.label}: {reg.reraNumber}
               </p>
             ))}
 
             <Link
               to={ROUTES.root}
-              className="mt-6 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-accent-soft transition-colors hover:text-ink-inverse"
+              className="mt-6 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-[#D58E6D] transition-colors hover:text-ink-inverse"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Return to {company.brandName}</span>

@@ -5,6 +5,12 @@
 [build.environment]
   NODE_VERSION = "22"
 
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
+# Functions v2 endpoints declare `export const config = { path: '/api/admin/...' }`
+# and take precedence over the non-forced SPA fallback below.
 [[redirects]]
   from = "/*"
   to = "/index.html"
@@ -17,6 +23,11 @@
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
     Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+
+[[headers]]
+  for = "/api/*"
+  [headers.values]
+    Cache-Control = "no-store, no-cache, must-revalidate"
 
 [[headers]]
   for = "/assets/*"

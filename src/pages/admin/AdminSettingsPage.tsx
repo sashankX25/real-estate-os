@@ -33,7 +33,7 @@ export function AdminSettingsPage() {
   const handleReset = () => {
     CompanySettingsRepository.reset();
     setCompany(CompanySettingsRepository.get());
-    setFeedback('Reset company settings back to Aranya Landmarks demo profile.');
+    setFeedback('Reset company settings back to Meraki Prop Solutions default profile.');
   };
 
   return (
