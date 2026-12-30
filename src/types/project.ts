@@ -41,6 +41,20 @@ export interface ProjectAmenity {
   readonly description?: string;
   readonly iconName?: string;
   readonly media?: MediaAsset;
+  /** Optional CSS object-position focal point (e.g. "50% 35%", "center top"). */
+  readonly focalPoint?: string;
+  /** Optional explicit ordering index for CMS sorting. */
+  readonly order?: number;
+}
+
+export interface LivingFramesSectionData {
+  readonly eyebrow?: string;
+  readonly headline?: string;
+  readonly subtitle?: string;
+  readonly description?: string;
+  readonly ctaLabel?: string;
+  readonly ctaHref?: string;
+  readonly slides: readonly ProjectAmenity[];
 }
 
 export interface ProjectSpecification {
@@ -129,6 +143,8 @@ export interface ProjectRecord {
   readonly stats?: readonly ProjectStatItem[];
   readonly showcase?: ProjectShowcase;
   readonly amenities: readonly ProjectAmenity[];
+  readonly amenitiesSection?: Omit<LivingFramesSectionData, 'slides'>;
+  readonly environmentSection?: LivingFramesSectionData;
   readonly specifications: readonly ProjectSpecification[];
   readonly masterplanPreview?: ProjectMasterplanPreview;
   readonly masterplanInteractive?: MasterplanInteractiveConfig;

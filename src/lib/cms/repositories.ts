@@ -321,7 +321,21 @@ export function buildDefaultConnectivityDocForProject(
 export const ProjectsRepository = {
   list(): ProjectRecord[] {
     const stored = readJson<ProjectRecord[]>(STORAGE_KEYS.projects);
-    if (Array.isArray(stored) && stored.length > 0) return stored;
+    if (Array.isArray(stored) && stored.length > 0) {
+      const seedById = new Map(MICROSITE_PROJECTS.map((p) => [p.id, p]));
+      return stored.map((project) => {
+        const seed = seedById.get(project.id);
+        if (!seed) return project;
+        if (project.environmentSection !== undefined && project.amenitiesSection !== undefined) {
+          return project;
+        }
+        return {
+          ...project,
+          amenitiesSection: project.amenitiesSection ?? seed.amenitiesSection,
+          environmentSection: project.environmentSection ?? seed.environmentSection,
+        };
+      });
+    }
     return seedProjects();
   },
 

@@ -1,5 +1,9 @@
 export { AmenitiesCarousel } from './AmenitiesCarousel';
 export type { AmenitiesCarouselProps } from './AmenitiesCarousel';
+export { CinematicLivingFrames } from './CinematicLivingFrames';
+export type { CinematicLivingFramesProps, LivingFramesPersonality } from './CinematicLivingFrames';
+export { EnvironmentSection } from './EnvironmentSection';
+export type { EnvironmentSectionProps } from './EnvironmentSection';
 export { GalleryLightboxSection } from './GalleryLightboxSection';
 export type { GalleryLightboxSectionProps } from './GalleryLightboxSection';
 export { LocationConnectivitySection } from './LocationConnectivitySection';

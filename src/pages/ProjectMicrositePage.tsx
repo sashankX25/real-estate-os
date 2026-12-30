@@ -4,6 +4,7 @@ import { ArrowLeft } from 'lucide-react';
 import { MasterplanViewer } from '@/components/masterplan';
 import {
   AmenitiesCarousel,
+  EnvironmentSection,
   GalleryLightboxSection,
   LocationConnectivitySection,
   MasterplanPreviewSection,
@@ -66,6 +67,9 @@ export function ProjectMicrositePage({
     if (!project) return [];
     const links: MicrositeNavLink[] = [{ label: 'Highlights', href: '#overview' }];
     if (project.amenities.length > 0) links.push({ label: 'Amenities', href: '#amenities' });
+    if ((project.environmentSection?.slides.length ?? 0) > 0) {
+      links.push({ label: 'Environment', href: '#environment' });
+    }
     if (project.specifications.length > 0) links.push({ label: 'Specs', href: '#specifications' });
     if (project.gallery.length > 0) links.push({ label: 'Gallery', href: '#gallery' });
     if (project.location) links.push({ label: 'Location', href: '#location' });
@@ -190,7 +194,18 @@ export function ProjectMicrositePage({
         ) : null}
 
         {project.amenities.length > 0 ? (
-          <AmenitiesCarousel amenities={project.amenities} isDemoData={project.isDemoData} />
+          <AmenitiesCarousel
+            amenities={project.amenities}
+            sectionCopy={project.amenitiesSection}
+            isDemoData={project.isDemoData}
+          />
+        ) : null}
+
+        {project.environmentSection && project.environmentSection.slides.length > 0 ? (
+          <EnvironmentSection
+            data={project.environmentSection}
+            isDemoData={project.isDemoData}
+          />
         ) : null}
 
         {project.specifications.length > 0 ? (

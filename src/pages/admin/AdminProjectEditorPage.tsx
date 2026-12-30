@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDown,
   ArrowLeft,
+  ArrowUp,
   CheckCircle2,
   Eye,
   FileText,
@@ -31,6 +33,8 @@ import {
 } from '@/lib/cms';
 import type {
   DocumentAccessMode,
+  MediaAsset,
+  ProjectAmenity,
   ProjectCategory,
   ProjectDocument,
   ProjectDocumentType,
@@ -635,74 +639,281 @@ export function AdminProjectEditorPage() {
         </Surface>
       ) : null}
 
-      {/* TAB 4: Amenities & Specifications */}
+      {/* TAB 4: Amenities, Environment & Specifications */}
       {tab === 'amenities' ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <Surface variant="elevated" className="space-y-3 p-5">
-            <div className="flex items-center justify-between border-b border-border pb-2.5">
-              <h2 className="font-display text-2xl font-medium text-ink">Amenities</h2>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() =>
+        <div className="space-y-6">
+          {(
+            [
+              {
+                key: 'amenities' as const,
+                title: 'Amenities Slides (Energetic Living Frames)',
+                slides: project.amenities,
+                copy: project.amenitiesSection,
+                defaultEyebrow: 'Amenities & Shared Spaces',
+                defaultHeadline: 'Composed for unhurried daily rituals.',
+                onUpdateCopy: (patch: Partial<NonNullable<ProjectRecord['amenitiesSection']>>) =>
                   setProject({
                     ...project,
-                    amenities: [
-                      ...project.amenities,
-                      {
-                        id: `am-${Date.now().toString(36)}`,
-                        name: 'New Amenity',
-                        category: 'Clubhouse',
-                      },
-                    ],
-                  })
-                }
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add</span>
-              </Button>
-            </div>
-            {project.amenities.map((am, idx) => (
-              <div key={am.id} className="grid grid-cols-[1fr_120px_auto] gap-2">
-                <input
-                  value={am.name}
-                  onChange={(e) =>
-                    setProject({
-                      ...project,
-                      amenities: project.amenities.map((a, i) =>
-                        i === idx ? { ...a, name: e.target.value } : a,
-                      ),
-                    })
-                  }
-                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
-                />
-                <input
-                  value={am.category}
-                  onChange={(e) =>
-                    setProject({
-                      ...project,
-                      amenities: project.amenities.map((a, i) =>
-                        i === idx ? { ...a, category: e.target.value } : a,
-                      ),
-                    })
-                  }
-                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
-                />
+                    amenitiesSection: { ...project.amenitiesSection, ...patch },
+                  }),
+                onUpdateSlides: (next: ProjectAmenity[]) =>
+                  setProject({
+                    ...project,
+                    amenities: next.map((item, i) => ({ ...item, order: i })),
+                  }),
+              },
+              {
+                key: 'environment' as const,
+                title: 'Environment Slides (Calm Living Frames)',
+                slides: project.environmentSection?.slides ?? [],
+                copy: project.environmentSection,
+                defaultEyebrow: 'Environment & Landscape',
+                defaultHeadline: 'Rooted in quiet canopy and living ground.',
+                onUpdateCopy: (patch: Partial<NonNullable<ProjectRecord['amenitiesSection']>>) =>
+                  setProject({
+                    ...project,
+                    environmentSection: {
+                      slides: project.environmentSection?.slides ?? [],
+                      ...project.environmentSection,
+                      ...patch,
+                    },
+                  }),
+                onUpdateSlides: (next: ProjectAmenity[]) =>
+                  setProject({
+                    ...project,
+                    environmentSection: {
+                      ...project.environmentSection,
+                      slides: next.map((item, i) => ({ ...item, order: i })),
+                    },
+                  }),
+              },
+            ] as const
+          ).map((group) => (
+            <Surface key={group.key} variant="elevated" className="space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+                <div>
+                  <h2 className="font-display text-2xl font-medium text-ink">{group.title}</h2>
+                  <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                    Reorder, assign gallery images, set focal positions, and edit captions.
+                  </p>
+                </div>
                 <Button
-                  variant="ghost"
+                  variant="secondary"
                   size="sm"
-                  onClick={() =>
-                    setProject({
-                      ...project,
-                      amenities: project.amenities.filter((_, i) => i !== idx),
-                    })
-                  }
+                  onClick={() => {
+                    const fallbackMedia: MediaAsset | undefined = project.gallery[0];
+                    group.onUpdateSlides([
+                      ...group.slides,
+                      {
+                        id: `${group.key === 'amenities' ? 'am' : 'env'}-${Date.now().toString(36)}`,
+                        name: group.key === 'amenities' ? 'New Amenity' : 'New Landscape Space',
+                        category: group.key === 'amenities' ? 'Clubhouse' : 'Landscape',
+                        description: '',
+                        focalPoint: '50% 50%',
+                        order: group.slides.length,
+                        media: fallbackMedia,
+                      },
+                    ]);
+                  }}
                 >
-                  <Trash2 className="h-3.5 w-3.5 text-status-sold" />
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add Slide</span>
                 </Button>
               </div>
-            ))}
-          </Surface>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  value={group.copy?.eyebrow ?? ''}
+                  placeholder={`Eyebrow (${group.defaultEyebrow})`}
+                  onChange={(e) => group.onUpdateCopy({ eyebrow: e.target.value })}
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  value={group.copy?.headline ?? ''}
+                  placeholder={`Headline (${group.defaultHeadline})`}
+                  onChange={(e) => group.onUpdateCopy({ headline: e.target.value })}
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  value={group.copy?.subtitle ?? ''}
+                  placeholder="Subtitle (optional italic line)"
+                  onChange={(e) => group.onUpdateCopy({ subtitle: e.target.value })}
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  value={group.copy?.ctaLabel ?? ''}
+                  placeholder="CTA label (e.g. Book a Site Visit)"
+                  onChange={(e) => group.onUpdateCopy({ ctaLabel: e.target.value })}
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+              </div>
+
+              <div className="space-y-3">
+                {group.slides.map((am, idx) => (
+                  <div
+                    key={am.id}
+                    className="grid grid-cols-1 gap-3 rounded-sm border border-border bg-surface p-3 md:grid-cols-[88px_1fr_auto]"
+                  >
+                    <div className="h-20 w-full overflow-hidden rounded-xs border border-border bg-surface-muted md:h-20 md:w-[88px]">
+                      {am.media?.url ? (
+                        <img
+                          src={am.media.url}
+                          alt={am.media.alt || am.name}
+                          style={{ objectPosition: am.focalPoint || '50% 50%' }}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center font-mono text-[9px] text-ink-muted">
+                          No image
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_140px_130px]">
+                        <input
+                          value={am.name}
+                          placeholder="Slide title"
+                          onChange={(e) =>
+                            group.onUpdateSlides(
+                              group.slides.map((a, i) =>
+                                i === idx ? { ...a, name: e.target.value } : a,
+                              ),
+                            )
+                          }
+                          className="rounded-sm border border-border-strong bg-canvas px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          value={am.category}
+                          placeholder="Category"
+                          onChange={(e) =>
+                            group.onUpdateSlides(
+                              group.slides.map((a, i) =>
+                                i === idx ? { ...a, category: e.target.value } : a,
+                              ),
+                            )
+                          }
+                          className="rounded-sm border border-border-strong bg-canvas px-2.5 py-1.5 text-xs"
+                        />
+                        <select
+                          aria-label="Image focal position"
+                          value={am.focalPoint || '50% 50%'}
+                          onChange={(e) =>
+                            group.onUpdateSlides(
+                              group.slides.map((a, i) =>
+                                i === idx ? { ...a, focalPoint: e.target.value } : a,
+                              ),
+                            )
+                          }
+                          className="rounded-sm border border-border-strong bg-canvas px-2 py-1.5 text-xs"
+                        >
+                          {am.focalPoint &&
+                          ![
+                            '50% 50%',
+                            '50% 25%',
+                            '50% 42%',
+                            '50% 60%',
+                            '50% 78%',
+                            '25% 50%',
+                            '75% 50%',
+                          ].includes(am.focalPoint) ? (
+                            <option value={am.focalPoint}>Focal: {am.focalPoint}</option>
+                          ) : null}
+                          <option value="50% 50%">Focal: Center</option>
+                          <option value="50% 25%">Focal: Top</option>
+                          <option value="50% 42%">Focal: Upper</option>
+                          <option value="50% 60%">Focal: Lower</option>
+                          <option value="50% 78%">Focal: Bottom</option>
+                          <option value="25% 50%">Focal: Left</option>
+                          <option value="75% 50%">Focal: Right</option>
+                        </select>
+                      </div>
+
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <input
+                          value={am.description ?? ''}
+                          placeholder="Short caption / description"
+                          onChange={(e) =>
+                            group.onUpdateSlides(
+                              group.slides.map((a, i) =>
+                                i === idx ? { ...a, description: e.target.value } : a,
+                              ),
+                            )
+                          }
+                          className="rounded-sm border border-border-strong bg-canvas px-2.5 py-1.5 text-xs"
+                        />
+                        <select
+                          aria-label="Pick slide image from gallery"
+                          value={project.gallery.find((g) => g.url === am.media?.url)?.id ?? ''}
+                          onChange={(e) => {
+                            const picked = project.gallery.find((g) => g.id === e.target.value);
+                            if (!picked) return;
+                            group.onUpdateSlides(
+                              group.slides.map((a, i) => (i === idx ? { ...a, media: picked } : a)),
+                            );
+                          }}
+                          className="rounded-sm border border-border-strong bg-canvas px-2 py-1.5 text-xs"
+                        >
+                          <option value="">Image from project gallery…</option>
+                          {project.gallery.map((g, gi) => (
+                            <option key={g.id} value={g.id}>
+                              {gi + 1}. {g.caption || g.alt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-1 md:flex-col">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={idx === 0}
+                        aria-label="Move slide up"
+                        onClick={() => {
+                          if (idx === 0) return;
+                          const copy = [...group.slides];
+                          [copy[idx - 1], copy[idx]] = [copy[idx], copy[idx - 1]];
+                          group.onUpdateSlides(copy);
+                        }}
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={idx === group.slides.length - 1}
+                        aria-label="Move slide down"
+                        onClick={() => {
+                          if (idx >= group.slides.length - 1) return;
+                          const copy = [...group.slides];
+                          [copy[idx], copy[idx + 1]] = [copy[idx + 1], copy[idx]];
+                          group.onUpdateSlides(copy);
+                        }}
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label="Remove slide"
+                        onClick={() =>
+                          group.onUpdateSlides(group.slides.filter((_, i) => i !== idx))
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-status-sold" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                {group.slides.length === 0 ? (
+                  <p className="rounded-sm border border-dashed border-border-strong p-4 text-center font-mono text-xs text-ink-muted">
+                    No slides yet — click &ldquo;Add Slide&rdquo; to build this section.
+                  </p>
+                ) : null}
+              </div>
+            </Surface>
+          ))}
 
           <Surface variant="elevated" className="space-y-3 p-5">
             <div className="flex items-center justify-between border-b border-border pb-2.5">
