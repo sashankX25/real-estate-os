@@ -145,23 +145,38 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
               development mandate.
             </p>
 
-            <div className="mt-8 space-y-4 border-t border-border pt-7 text-sm text-ink-secondary">
-              <div className="flex items-start gap-3">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>{company.contact.officeAddress}</span>
+            {company.contact.officeAddress.trim() ||
+            company.contact.phone.trim() ||
+            company.contact.email.trim() ? (
+              <div className="mt-8 space-y-4 border-t border-border pt-7 text-sm text-ink-secondary">
+                {company.contact.officeAddress.trim() ? (
+                  <div className="flex items-start gap-3">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{company.contact.officeAddress}</span>
+                  </div>
+                ) : null}
+                {company.contact.phone.trim() ? (
+                  <div className="flex items-center gap-3">
+                    <Phone className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{company.contact.phone}</span>
+                  </div>
+                ) : null}
+                {company.contact.email.trim() ? (
+                  <div className="flex items-center gap-3">
+                    <Mail className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{company.contact.email}</span>
+                  </div>
+                ) : null}
               </div>
-              <div className="flex items-center gap-3">
-                <Phone className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>{company.contact.phone}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Mail className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>{company.contact.email}</span>
-              </div>
-            </div>
+            ) : (
+              <p className="mt-8 border-t border-border pt-6 text-xs leading-relaxed text-ink-muted">
+                Direct office address, phone, and email can be configured inside Admin CMS →
+                Company Settings.
+              </p>
+            )}
 
             <div className="mt-6">
-              <Badge tone="accent">Demo Form · Client-Side Only</Badge>
+              <Badge tone="accent">Demo Form · Local Browser Data</Badge>
             </div>
           </div>
 

@@ -16,7 +16,11 @@ export function CorporateShell({ company, navItems, children }: CorporateShellPr
   return (
     <div id="top" className="flex min-h-svh flex-col bg-canvas text-ink">
       <SkipLink targetId="corporate-main" />
-      <CorporateHeader brandName={company.brandName} navItems={navItems} />
+      <CorporateHeader
+        brandName={company.brandName}
+        logoUrl={company.logo?.url}
+        navItems={navItems}
+      />
       <main id="corporate-main" className="flex-1">
         {children}
       </main>

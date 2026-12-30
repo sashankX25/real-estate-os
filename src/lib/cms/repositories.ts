@@ -54,11 +54,11 @@ export const SIMULATED_DEMO_OTP_CODE = '482910';
 
 export const MERAKI_BRAND_PRESET: CompanyProfile = {
   id: 'company-meraki',
-  legalName: 'Meraki Prop Solutions (Prepared Profile)',
+  legalName: 'Meraki Prop Solutions',
   brandName: 'Meraki Prop Solutions',
-  tagline: 'Mandate strategy, project marketing, and enduring residential addresses.',
+  tagline: 'Architecture grounded in land, longevity, and quiet restraint.',
   summary:
-    'Prepared CMS branding profile for Meraki Prop Solutions. Update verified legal name, logo, phone, email, address, and social profiles inside Company Settings before going live.',
+    'Curated real estate development, mandate advisory, and interactive project microsites. Configure verified company details inside Admin CMS → Company Settings.',
   metrics: [
     { id: 'area', label: 'Planned & Mandated Area', value: '—', unit: 'Update in CMS' },
     { id: 'families', label: 'Families Advised', value: '—', unit: 'Update in CMS' },
@@ -66,15 +66,15 @@ export const MERAKI_BRAND_PRESET: CompanyProfile = {
     { id: 'corridors', label: 'Active Markets', value: '—', unit: 'Update in CMS' },
   ],
   contact: {
-    phone: '+91 00000 00000',
-    email: 'hello@merakipropsolutions.invalid',
-    officeAddress: 'Add verified office address inside CMS Company Settings',
+    phone: '',
+    email: '',
+    officeAddress: '',
     socialLinks: [],
   },
   seo: {
     title: 'Meraki Prop Solutions — Real Estate Development & Mandate',
     description:
-      'Discover curated plotted developments, villas, and residential communities presented by Meraki Prop Solutions.',
+      'Curated real estate development, mandate advisory, and interactive project microsites by Meraki Prop Solutions.',
   },
   brandPreset: 'meraki',
   isDemoData: true,
@@ -660,10 +660,26 @@ export const MediaLibraryRepository = {
 // ---------------------------------------------------------------------------
 // Company Settings Repository
 // ---------------------------------------------------------------------------
+function isUntouchedAranyaDefault(profile: CompanyProfile): boolean {
+  return (
+    profile.id === 'demo-company-01' &&
+    profile.brandName === 'Aranya Landmarks' &&
+    profile.contact?.email === 'enquiries@demo-example.invalid' &&
+    profile.contact?.phone === '+91 00000 00000' &&
+    !profile.logo
+  );
+}
+
 export const CompanySettingsRepository = {
   get(): CompanyProfile {
     const stored = readJson<CompanyProfile>(STORAGE_KEYS.company);
-    if (stored && stored.brandName) return stored;
+    if (stored && stored.brandName) {
+      if (isUntouchedAranyaDefault(stored)) {
+        writeJson(STORAGE_KEYS.company, MERAKI_BRAND_PRESET);
+        return MERAKI_BRAND_PRESET;
+      }
+      return stored;
+    }
     return DEMO_COMPANY_PROFILE;
   },
 

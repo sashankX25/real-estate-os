@@ -1,9 +1,21 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+// @ts-expect-error -- plain ESM dev middleware module (no @types/node needed)
+import { createAdminAuthMiddleware } from './scripts/vite-admin-auth.mjs';
+
+function netlifyAdminAuthDevPlugin(): Plugin {
+  return {
+    name: 'meraki-netlify-admin-auth-dev',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(createAdminAuthMiddleware());
+    },
+  };
+}
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), netlifyAdminAuthDevPlugin()],
   resolve: {
     alias: {
       '@': '/src',

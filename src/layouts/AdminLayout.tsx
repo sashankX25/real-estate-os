@@ -1,24 +1,21 @@
 import { useState, type ReactNode } from 'react';
 import {
   AlertTriangle,
-  Building2,
   ExternalLink,
   FolderKanban,
   Image as ImageIcon,
   Inbox,
   LayoutDashboard,
+  Loader2,
   LogOut,
   Menu,
   Settings,
   X,
 } from 'lucide-react';
 import { Link, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { MerakiLogo } from '@/components/brand/MerakiLogo';
 import { ROUTES } from '@/config/routes';
-import {
-  DEV_AUTH_WARNING,
-  getDevStudioSession,
-  logoutDevStudio,
-} from '@/lib/connectivity/devStudioAuth';
+import { useAdminAuth } from '@/lib/auth/AdminAuthContext';
 
 export interface AdminLayoutProps {
   readonly children: ReactNode;
@@ -33,43 +30,48 @@ const ADMIN_NAV = [
 ] as const;
 
 /**
- * Protected development-only CMS layout shell.
- * Strictly gated behind `import.meta.env.DEV` in App.tsx — zero fake production security.
+ * Protected Admin CMS layout shell backed by server-side Netlify Function session verification.
  */
 export function AdminLayout({ children }: AdminLayoutProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const session = getDevStudioSession();
+  const { status, session, logout } = useAdminAuth();
 
-  if (!import.meta.env.DEV) {
-    return <Navigate to={ROUTES.root} replace />;
+  if (status === 'loading') {
+    return (
+      <div className="flex min-h-svh flex-col items-center justify-center gap-3 bg-canvas text-ink">
+        <Loader2 className="h-6 w-6 animate-spin text-accent" aria-hidden="true" />
+        <p className="font-mono text-xs uppercase tracking-[0.12em] text-ink-muted">
+          Verifying admin session…
+        </p>
+      </div>
+    );
   }
 
-  if (!session) {
+  if (status !== 'authenticated' || !session) {
     return <Navigate to={ROUTES.admin.login} state={{ from: location.pathname }} replace />;
   }
 
-  const handleLogout = () => {
-    logoutDevStudio();
+  const handleLogout = async () => {
+    await logout();
     navigate(ROUTES.admin.login, { replace: true });
   };
 
   const navContent = (
-    <div className="flex h-full flex-col bg-[#15251F] text-ink-inverse">
-      <div className="flex items-center justify-between border-b border-ink-inverse/12 px-5 py-4">
-        <Link to={ROUTES.admin.root} className="flex items-center gap-2.5" onClick={() => setMobileOpen(false)}>
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-sm bg-[#213B31] text-[#D5B26E]">
-            <Building2 className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div className="leading-tight">
-            <span className="block font-display text-lg font-medium tracking-[0.01em] text-ink-inverse">
-              RealEstateOS
-            </span>
-            <span className="block font-mono text-[9px] uppercase tracking-[0.14em] text-[#D5B26E]">
-              Admin CMS · Dev
-            </span>
-          </div>
+    <div className="flex h-full flex-col bg-[#1B1F1D] text-ink-inverse">
+      <div className="flex items-center justify-between border-b border-ink-inverse/12 px-4 py-4">
+        <Link
+          to={ROUTES.admin.root}
+          className="flex min-w-0 items-center"
+          onClick={() => setMobileOpen(false)}
+        >
+          <MerakiLogo
+            variant="horizontal"
+            tone="dark"
+            emblemClassName="h-7 w-7"
+            className="scale-[0.9] origin-left"
+          />
         </Link>
         <button
           type="button"
@@ -91,12 +93,12 @@ export function AdminLayout({ children }: AdminLayoutProps) {
             className={({ isActive }) =>
               `flex items-center gap-2.5 rounded-sm px-3 py-2.5 text-sm font-medium transition-colors ${
                 isActive
-                  ? 'bg-[#213B31] text-[#F5ECD9] shadow-xs'
+                  ? 'bg-[#2A312D] text-[#FAF8F4] shadow-xs'
                   : 'text-ink-inverse/75 hover:bg-ink-inverse/8 hover:text-ink-inverse'
               }`
             }
           >
-            <Icon className="h-4 w-4 shrink-0 text-[#D5B26E]" aria-hidden="true" />
+            <Icon className="h-4 w-4 shrink-0 text-[#D58E6D]" aria-hidden="true" />
             <span>{label}</span>
           </NavLink>
         ))}
@@ -112,13 +114,13 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           <span>View Public Site</span>
           <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
         </a>
-        <div className="px-1 pt-1 font-mono text-[10px] text-ink-inverse/60">
+        <div className="truncate px-1 pt-1 font-mono text-[10px] text-ink-inverse/60">
           {session.email}
         </div>
         <button
           type="button"
-          onClick={handleLogout}
-          className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-xs font-medium text-[#F4D9A6] transition-colors hover:bg-ink-inverse/10"
+          onClick={() => void handleLogout()}
+          className="flex w-full cursor-pointer items-center gap-2 rounded-sm px-3 py-2 text-xs font-medium text-[#EAB094] transition-colors hover:bg-ink-inverse/10"
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Log Out</span>
@@ -130,7 +132,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
   return (
     <div className="flex min-h-svh bg-canvas text-ink">
       {/* Desktop sidebar */}
-      <aside className="hidden w-60 shrink-0 lg:block lg:sticky lg:top-0 lg:h-svh">
+      <aside className="hidden w-64 shrink-0 lg:block lg:sticky lg:top-0 lg:h-svh">
         {navContent}
       </aside>
 
@@ -148,22 +150,23 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Persistent demo security warning banner */}
+        {/* Permanent demo-mode notice */}
         <div
           role="note"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#8C5C1C]/35 bg-[#F4ECDD] px-4 py-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-[#6B4411] sm:px-6"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C47958]/35 bg-[#F8EFEA] px-4 py-2 text-[11px] text-[#5C301E] sm:px-6"
         >
-          <span className="inline-flex items-center gap-1.5">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            {DEV_AUTH_WARNING}
+          <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.09em]">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#B35D3B]" aria-hidden="true" />
+            DEMO MODE — LOCAL BROWSER DATA
           </span>
-          <span className="hidden text-[9.5px] font-medium normal-case tracking-normal sm:inline">
-            Temporary mock auth · Supabase Auth replaces this in Phase 5
+          <span className="text-[11px] leading-snug text-[#5C301E]/90">
+            Edits &amp; uploads stay in this browser only — do not enter real leads or confidential
+            data. Shared publishing arrives with Supabase in Phase 5.
           </span>
         </div>
 
         {/* Mobile top header */}
-        <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-3 lg:hidden">
+        <header className="flex items-center justify-between border-b border-border bg-surface px-4 py-2.5 lg:hidden">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
@@ -172,10 +175,10 @@ export function AdminLayout({ children }: AdminLayoutProps) {
           >
             <Menu className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span className="font-display text-lg font-medium text-ink">RealEstateOS CMS</span>
+          <MerakiLogo variant="horizontal" tone="light" emblemClassName="h-6 w-6" className="scale-[0.82]" />
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={() => void handleLogout()}
             aria-label="Log out"
             className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-border-strong text-ink-secondary"
           >

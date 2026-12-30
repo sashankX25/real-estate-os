@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 132" fill="none" role="img" aria-label="Meraki Prop Solutions">
+  <g transform="translate(88, 6)">
+    <path d="M8 29L32 10L56 29" stroke="#C47958" stroke-width="4.6" stroke-linecap="square" stroke-linejoin="miter"/>
+    <path d="M17.5 27.5V51H46.5V27.5" stroke="#C47958" stroke-width="2.4" stroke-opacity="0.4" stroke-linejoin="miter"/>
+    <circle cx="32" cy="31" r="6.5" stroke="#C47958" stroke-width="3.4"/>
+    <path d="M32 37.5V51" stroke="#C47958" stroke-width="3.4" stroke-linecap="square"/>
+    <path d="M32 44H39.5M32 49.2H37" stroke="#C47958" stroke-width="3.4" stroke-linecap="square"/>
+  </g>
+  <text x="120" y="96" text-anchor="middle" fill="#232624" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="27" font-weight="700" letter-spacing="0.2em">MERAKI</text>
+  <line x1="64" y1="106" x2="176" y2="106" stroke="#C47958" stroke-width="1" stroke-opacity="0.55"/>
+  <text x="120" y="122" text-anchor="middle" fill="#525652" font-family="'Plus Jakarta Sans', system-ui, -apple-system, sans-serif" font-size="9.8" font-weight="600" letter-spacing="0.34em">PROP SOLUTIONS</text>
+</svg>

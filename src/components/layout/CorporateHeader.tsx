@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Landmark, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { MerakiLogo } from '@/components/brand/MerakiLogo';
 import { Container } from '@/components/ui/Container';
 import { ROUTES } from '@/config/routes';
 import type { NavItem } from '@/data/corporate';
@@ -10,6 +11,7 @@ import { cn } from '@/lib/utils';
 
 export interface CorporateHeaderProps {
   readonly brandName: string;
+  readonly logoUrl?: string;
   readonly navItems: readonly NavItem[];
   readonly ctaLabel?: string;
   readonly ctaHref?: string;
@@ -17,6 +19,7 @@ export interface CorporateHeaderProps {
 
 export function CorporateHeader({
   brandName,
+  logoUrl,
   navItems,
   ctaLabel = 'Enquire',
   ctaHref = ROUTES.corporate.enquire,
@@ -49,6 +52,7 @@ export function CorporateHeader({
   }, [menuOpen]);
 
   const solid = scrolled || menuOpen;
+  const isMeraki = brandName.toLowerCase().includes('meraki');
 
   const handleAnchorClick = () => {
     setMenuOpen(false);
@@ -68,22 +72,21 @@ export function CorporateHeader({
           <a
             href="#top"
             onClick={handleAnchorClick}
-            className="group flex min-w-0 items-center gap-3 focus-visible:rounded-sm"
+            className="group flex min-w-0 items-center focus-visible:rounded-sm"
             aria-label={`${brandName} — back to top`}
           >
-            <span
-              className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border transition-colors',
-                solid
-                  ? 'border-brand bg-brand text-ink-inverse group-hover:bg-brand-hover'
-                  : 'border-ink-inverse/35 bg-surface-deep/40 text-ink-inverse backdrop-blur-sm group-hover:border-ink-inverse/70',
-              )}
-            >
-              <Landmark className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="truncate font-display text-xl font-semibold leading-none tracking-[0.01em] sm:text-2xl">
-              {brandName}
-            </span>
+            {logoUrl || isMeraki ? (
+              <MerakiLogo
+                variant="horizontal"
+                tone={solid ? 'light' : 'dark'}
+                customLogoUrl={logoUrl}
+                brandName={brandName}
+              />
+            ) : (
+              <span className="truncate font-display text-xl font-semibold leading-none tracking-[0.01em] sm:text-2xl">
+                {brandName}
+              </span>
+            )}
           </a>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-8 md:flex">
