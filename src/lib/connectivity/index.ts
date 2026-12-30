@@ -13,16 +13,18 @@ export {
 } from './artworkStore';
 export type { AllowedArtworkMime } from './artworkStore';
 export {
+  buildRouteSplineSegments,
   buildRouteSvgPath,
   clampNormalized,
   computeFitViewportTransform,
   computeNormalizedBounds,
+  createOffsetMidpoint,
   findBestInsertIndex,
   getRouteTurnDiagnostics,
   roundNormalized,
   toPixelPoint,
 } from './routeGeometry';
-export type { PixelPoint, RouteBounds, RouteTurnDiagnostics } from './routeGeometry';
+export type { CubicSegment, PixelPoint, RouteBounds, RouteTurnDiagnostics } from './routeGeometry';
 export {
   clearArtworkBlobAndSaveMeta,
   clearStudioDocumentAll,

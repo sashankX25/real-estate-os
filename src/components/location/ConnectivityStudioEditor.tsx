@@ -39,6 +39,8 @@ import {
   buildRouteSvgPath,
   clearArtworkBlobAndSaveMeta,
   clearStudioDocumentAll,
+  computeNormalizedBounds,
+  createOffsetMidpoint,
   dataUrlToBlob,
   findBestInsertIndex,
   formatBytes,
@@ -151,7 +153,97 @@ const SMOOTHING_OPTIONS: readonly { readonly value: RouteSmoothingMode; readonly
   { value: 'smooth', label: 'Smooth' },
 ];
 
+/** Renders a live bounding-box-fitted mini SVG preview comparing one smoothing mode. */
+function RouteModePreviewThumbnail({
+  waypoints,
+  mode,
+  smoothingScale,
+  active,
+  onSelect,
+  label,
+}: {
+  readonly waypoints: readonly SchematicPoint[];
+  readonly mode: RouteSmoothingMode;
+  readonly smoothingScale: number;
+  readonly active: boolean;
+  readonly onSelect: () => void;
+  readonly label: string;
+}) {
+  const thumbW = 104;
+  const thumbH = 44;
+  const d = useMemo(() => {
+    if (waypoints.length < 2) return '';
+    const bounds = computeNormalizedBounds(waypoints);
+    if (!bounds) return '';
+    const pad = 7;
+    const spanX = Math.max(0.04, bounds.maxX - bounds.minX);
+    const spanY = Math.max(0.04, bounds.maxY - bounds.minY);
+    const fitScale = Math.min((thumbW - pad * 2) / spanX, (thumbH - pad * 2) / spanY);
+    const offsetX = (thumbW - spanX * fitScale) / 2 - bounds.minX * fitScale;
+    const offsetY = (thumbH - spanY * fitScale) / 2 - bounds.minY * fitScale;
+    const mapped = waypoints.map((pt) => ({
+      x: (pt.x * fitScale + offsetX) / thumbW,
+      y: (pt.y * fitScale + offsetY) / thumbH,
+    }));
+    return buildRouteSvgPath(mapped, mode, thumbW, thumbH, smoothingScale);
+  }, [waypoints, mode, smoothingScale]);
+
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onSelect}
+      className={`group flex cursor-pointer flex-col items-center gap-1 rounded-sm border p-1.5 transition-colors ${
+        active
+          ? 'border-brand bg-brand-soft/60 text-brand'
+          : 'border-border bg-surface text-ink-secondary hover:border-border-strong hover:text-ink'
+      }`}
+    >
+      <svg
+        viewBox={`0 0 ${thumbW} ${thumbH}`}
+        className="h-10 w-full rounded-xs bg-[#F5F1E8]"
+        aria-hidden="true"
+      >
+        {d ? (
+          <>
+            <path
+              d={d}
+              fill="none"
+              stroke="#C99A44"
+              strokeWidth="4.5"
+              strokeOpacity="0.28"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <path
+              d={d}
+              fill="none"
+              stroke={active ? '#1A3128' : '#9B6E1F'}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </>
+        ) : (
+          <line
+            x1="14"
+            y1="22"
+            x2="90"
+            y2="22"
+            stroke="#9B6E1F"
+            strokeWidth="1.5"
+            strokeDasharray="3 4"
+            strokeOpacity="0.45"
+          />
+        )}
+      </svg>
+      <span className="font-mono text-[10px] font-medium uppercase tracking-[0.06em]">{label}</span>
+    </button>
+  );
+}
+
 export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudioEditorProps) {
+  const reducedMotion = useReducedMotion();
   const projectId = defaultDocument.artwork.projectId;
   const initialLoaded = useMemo(
     () => loadStudioDocumentLocal(projectId, defaultDocument),
@@ -193,6 +285,8 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   const jsonImportRef = useRef<HTMLInputElement>(null);
   const artworkBlobRef = useRef<Blob | null>(null);
   const activeObjectUrlRef = useRef<string | null>(null);
+  const dragRoutesSnapshotRef = useRef<readonly ConnectivityRoute[] | null>(null);
+  const dragMovedRef = useRef(false);
   const dragTargetRef = useRef<
     | { kind: 'project' }
     | { kind: 'destination'; id: string }
@@ -387,6 +481,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
         prev.map((d) => (d.id === target.id ? { ...d, position: pt, updatedAt: new Date().toISOString() } : d)),
       );
     } else if (target.kind === 'waypoint') {
+      dragMovedRef.current = true;
       setRoutes((prev) =>
         prev.map((r) => {
           if (r.id !== target.routeId) return r;
@@ -399,6 +494,17 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   };
 
   const handleCanvasPointerUp = () => {
+    if (
+      dragTargetRef.current?.kind === 'waypoint' &&
+      dragMovedRef.current &&
+      dragRoutesSnapshotRef.current
+    ) {
+      const snapshot = dragRoutesSnapshotRef.current;
+      setPastRoutes((prev) => [...prev.slice(-39), snapshot]);
+      setFutureRoutes([]);
+    }
+    dragRoutesSnapshotRef.current = null;
+    dragMovedRef.current = false;
     dragTargetRef.current = null;
   };
 
@@ -494,6 +600,35 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     );
     setSelectedWpIndex(null);
     setFeedback({ kind: 'success', text: 'Deleted selected waypoint.' });
+  };
+
+  const handleInsertCurveMidpoint = () => {
+    if (!selectedRoute || selectedRoute.waypoints.length !== 2) return;
+    const midpoint = createOffsetMidpoint(
+      selectedRoute.waypoints[0],
+      selectedRoute.waypoints[1],
+      0.14,
+    );
+    const nextWaypoints = [selectedRoute.waypoints[0], midpoint, selectedRoute.waypoints[1]];
+    commitRoutes(
+      routes.map((r) =>
+        r.id === selectedRoute.id
+          ? {
+              ...r,
+              waypoints: nextWaypoints,
+              smoothing: r.smoothing === 'sharp' ? 'balanced' : r.smoothing,
+              updatedAt: new Date().toISOString(),
+            }
+          : r,
+      ),
+    );
+    setSelectedWpIndex(1);
+    setDrawMode('drag');
+    setReplayKey((k) => k + 1);
+    setFeedback({
+      kind: 'success',
+      text: 'Inserted midpoint curve anchor (#2). Drag it to shape the curve.',
+    });
   };
 
   const handleExportJson = async () => {
@@ -710,7 +845,13 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     : '';
   const activeRouteTurnStats = selectedRoute
     ? getRouteTurnDiagnostics(selectedRoute.waypoints, artwork.width, artwork.height)
-    : { acuteTurnCount: 0, minAngleDeg: null };
+    : {
+        acuteTurnCount: 0,
+        hairpinCount: 0,
+        clampedTurnCount: 0,
+        minAngleDeg: null,
+        isTwoPointStraight: false,
+      };
 
   return (
     <div className="space-y-5">
@@ -875,6 +1016,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                       strokeOpacity="0.28"
                       strokeDasharray="6 6"
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
                   );
                 })}
@@ -889,8 +1031,9 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                       stroke="#C99A44"
                       strokeWidth="10"
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                       strokeOpacity="0.3"
-                      className="re-route-draw"
+                      className={reducedMotion ? undefined : 're-route-draw'}
                     />
                     <path
                       d={activeRoutePath}
@@ -899,21 +1042,25 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                       stroke="#9B6E1F"
                       strokeWidth="4.2"
                       strokeLinecap="round"
-                      className="re-route-draw"
+                      strokeLinejoin="round"
+                      className={reducedMotion ? undefined : 're-route-draw'}
                     />
-                    <path
-                      d={activeRoutePath}
-                      pathLength={1}
-                      fill="none"
-                      stroke="#FAF8F4"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      className="re-route-travel"
-                    />
+                    {!reducedMotion ? (
+                      <path
+                        d={activeRoutePath}
+                        pathLength={1}
+                        fill="none"
+                        stroke="#FAF8F4"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="re-route-travel"
+                      />
+                    ) : null}
                   </g>
                 ) : null}
 
-                {/* Waypoint handles when editing routes */}
+                {/* Waypoint handles when editing routes (curve anchors only — never shown in Public Preview) */}
                 {tab === 'routes' && selectedRoute
                   ? selectedRoute.waypoints.map((wp, idx) => {
                       const isSel = idx === selectedWpIndex;
@@ -924,6 +1071,8 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                           onPointerDown={(event) => {
                             event.stopPropagation();
                             setSelectedWpIndex(idx);
+                            dragRoutesSnapshotRef.current = routes;
+                            dragMovedRef.current = false;
                             svgRef.current?.setPointerCapture(event.pointerId);
                             dragTargetRef.current = {
                               kind: 'waypoint',
@@ -1441,19 +1590,22 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                       />
                     </div>
 
-                    {/* Smoothing mode */}
+                    {/* Route curve mode */}
                     <div className="space-y-2.5">
                       <div>
                         <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                          Corner Smoothing
+                          Route Curve Mode
                         </span>
-                        <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-sm border border-border-strong bg-surface-muted p-0.5">
+                        <div className="mt-1.5 grid grid-cols-3 gap-1.5">
                           {SMOOTHING_OPTIONS.map((opt) => (
-                            <button
+                            <RouteModePreviewThumbnail
                               key={opt.value}
-                              type="button"
-                              aria-pressed={selectedRoute.smoothing === opt.value}
-                              onClick={() => {
+                              waypoints={selectedRoute.waypoints}
+                              mode={opt.value}
+                              smoothingScale={selectedRoute.smoothingScale ?? 1}
+                              active={selectedRoute.smoothing === opt.value}
+                              label={opt.label}
+                              onSelect={() => {
                                 commitRoutes(
                                   routes.map((r) =>
                                     r.id === selectedRoute.id
@@ -1463,14 +1615,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                                 );
                                 setReplayKey((k) => k + 1);
                               }}
-                              className={`cursor-pointer rounded-xs py-1.5 text-xs font-medium transition-colors ${
-                                selectedRoute.smoothing === opt.value
-                                  ? 'bg-brand text-ink-inverse'
-                                  : 'text-ink-secondary hover:text-ink'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
+                            />
                           ))}
                         </div>
                       </div>
@@ -1503,18 +1648,39 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                         </div>
                       ) : null}
 
+                      {activeRouteTurnStats.isTwoPointStraight ? (
+                        <div className="space-y-2 rounded-sm border border-border-strong bg-surface-muted/70 px-2.5 py-2">
+                          <p className="font-mono text-[10px] leading-relaxed text-ink-secondary">
+                            Two-point routes stay straight. Insert a midpoint anchor to bend the
+                            curve along your road.
+                          </p>
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={handleInsertCurveMidpoint}
+                            className="w-full"
+                          >
+                            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Insert Midpoint Curve Anchor</span>
+                          </Button>
+                        </div>
+                      ) : null}
+
                       {activeRouteTurnStats.acuteTurnCount > 0 ? (
-                        <p className="rounded-sm border border-accent/30 bg-accent-soft px-2.5 py-1.5 font-mono text-[10px] text-accent">
+                        <p className="rounded-sm border border-accent/30 bg-accent-soft px-2.5 py-1.5 font-mono text-[10px] leading-relaxed text-accent">
                           {activeRouteTurnStats.acuteTurnCount} acute turn
-                          {activeRouteTurnStats.acuteTurnCount === 1 ? '' : 's'} (min{' '}
-                          {activeRouteTurnStats.minAngleDeg}°) — automatically tightened so curves
-                          do not cut across sharp corners.
+                          {activeRouteTurnStats.acuteTurnCount === 1 ? '' : 's'}
+                          {activeRouteTurnStats.hairpinCount > 0
+                            ? ` (${activeRouteTurnStats.hairpinCount} hairpin${activeRouteTurnStats.hairpinCount === 1 ? '' : 's'})`
+                            : ''}{' '}
+                          (min {activeRouteTurnStats.minAngleDeg}°) — spline tangents clamped to
+                          prevent loops and overshoot.
                         </p>
                       ) : null}
 
                       <p className="font-mono text-[10px] leading-relaxed text-ink-muted">
-                        Illustrative schematic styling only — curves do not represent exact road
-                        geometry or real-world distance.
+                        Centripetal Catmull-Rom spline passing through every anchor. Illustrative
+                        schematic styling only — never exact road geometry or real-world distance.
                       </p>
                     </div>
 

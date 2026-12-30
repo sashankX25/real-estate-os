@@ -96,7 +96,7 @@
 .re-route-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
-  animation: re-draw-route 780ms var(--re-ease-out) both;
+  animation: re-draw-route 900ms linear both;
 }
 
 @keyframes re-route-travel {

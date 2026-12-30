@@ -541,6 +541,7 @@ export function ConnectivitySvgMap({
                       strokeOpacity="0.22"
                       strokeDasharray="4 6"
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
                   );
                 })
@@ -556,6 +557,7 @@ export function ConnectivitySvgMap({
                   stroke={isPreviewingHover ? '#4E6B80' : '#C99A44'}
                   strokeWidth="12"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                   strokeOpacity={isPreviewingHover ? 0.24 : 0.34}
                   className={reducedMotion ? undefined : 're-route-draw'}
                 />
@@ -566,6 +568,7 @@ export function ConnectivitySvgMap({
                   stroke={isPreviewingHover ? '#2E4C61' : '#9B6E1F'}
                   strokeWidth={isPreviewingHover ? '4.2' : '4.8'}
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                   className={reducedMotion ? undefined : 're-route-draw'}
                 />
                 {!reducedMotion ? (
@@ -576,6 +579,7 @@ export function ConnectivitySvgMap({
                     stroke="#FAF8F4"
                     strokeWidth="2.3"
                     strokeLinecap="round"
+                    strokeLinejoin="round"
                     strokeOpacity="0.92"
                     className="re-route-travel"
                   />
