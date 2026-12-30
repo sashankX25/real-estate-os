@@ -160,6 +160,11 @@ export function ConnectivitySvgMap({
             activeLandmark.routeSmoothingScale ?? 1,
           );
         }
+        // Studio-managed landmarks with missing/unlinked/<2 waypoint routes must NEVER
+        // silently draw a fabricated direct Point A -> Point B connector.
+        if (activeLandmark.routeStatus !== undefined) {
+          return null;
+        }
         const norm = resolveLandmarkPosition(
           activeLandmark,
           activeIndex,
@@ -314,6 +319,19 @@ export function ConnectivitySvgMap({
                 <Badge tone="neutral" className="py-0 text-[9px]">
                   Demo
                 </Badge>
+              ) : null}
+              {landmark.routeStatus === 'unlinked' ? (
+                <span className="rounded-xs bg-[#F6E7E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#84342C]">
+                  No route linked
+                </span>
+              ) : landmark.routeStatus === 'missing' ? (
+                <span className="rounded-xs bg-[#F6E7E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#84342C]">
+                  Route missing
+                </span>
+              ) : landmark.routeStatus === 'insufficient' ? (
+                <span className="rounded-xs bg-[#F6E7E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#84342C]">
+                  &lt; 2 waypoints
+                </span>
               ) : null}
             </div>
             <h3 className="mt-0.5 font-display text-[22px] font-medium leading-tight text-ink">
@@ -545,19 +563,22 @@ export function ConnectivitySvgMap({
                           height,
                           lm.routeSmoothingScale ?? 1,
                         )
-                      : resolveRoutePath(
-                          lm,
-                          originPx,
-                          (() => {
-                            const norm = resolveLandmarkPosition(
-                              lm,
-                              idx,
-                              landmarks.length,
-                              mapConfig.projectPoint,
-                            );
-                            return { x: norm.x * width, y: norm.y * height };
-                          })(),
-                        );
+                      : lm.routeStatus !== undefined
+                        ? null
+                        : resolveRoutePath(
+                            lm,
+                            originPx,
+                            (() => {
+                              const norm = resolveLandmarkPosition(
+                                lm,
+                                idx,
+                                landmarks.length,
+                                mapConfig.projectPoint,
+                              );
+                              return { x: norm.x * width, y: norm.y * height };
+                            })(),
+                          );
+                  if (!path) return null;
                   return (
                     <path
                       key={`dim-${lm.id}`}

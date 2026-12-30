@@ -444,8 +444,26 @@ export const SYLVAN_GROVE_CONNECTIVITY_MAP: ConnectivityMapConfig = {
 
 export function studioDocumentToLandmarks(doc: ConnectivityStudioDocument): LocationLandmark[] {
   const routeMap = new Map(doc.routes.map((r) => [r.id, r]));
+  const routeByDestinationId = new Map<string, ConnectivityRoute>();
+  for (const route of doc.routes) {
+    if (route.destinationId && !routeByDestinationId.has(route.destinationId)) {
+      routeByDestinationId.set(route.destinationId, route);
+    }
+  }
+
   return doc.destinations.map((dest) => {
-    const route = dest.routeId ? routeMap.get(dest.routeId) : undefined;
+    const explicitRoute = dest.routeId ? routeMap.get(dest.routeId) : undefined;
+    const inverseRoute = !explicitRoute ? routeByDestinationId.get(dest.id) : undefined;
+    const route = explicitRoute ?? inverseRoute;
+
+    const routeStatus: LocationLandmark['routeStatus'] = route
+      ? route.waypoints.length >= 2
+        ? 'linked'
+        : 'insufficient'
+      : dest.routeId
+        ? 'missing'
+        : 'unlinked';
+
     return {
       id: dest.id,
       projectId: dest.projectId,
@@ -456,11 +474,13 @@ export function studioDocumentToLandmarks(doc: ConnectivityStudioDocument): Loca
       distanceKm: dest.distanceKm,
       driveTimeMinutes: dest.driveTimeMinutes,
       distanceVerified: dest.distanceVerified,
-      routeId: dest.routeId,
+      routeId: route?.id ?? dest.routeId,
+      routeName: route?.name,
+      routeStatus,
       mapPosition: dest.position,
       routeWaypoints: route?.waypoints,
       routeSmoothing: route?.smoothing ?? 'balanced',
-      routeSmoothingScale: route?.smoothingScale,
+      routeSmoothingScale: route?.smoothingScale ?? 1,
     };
   });
 }

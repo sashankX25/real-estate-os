@@ -94,10 +94,12 @@ export function LocationConnectivitySection({
   }, [projectId, fallbackStudioDoc, cmsVersion]);
 
   const [hydratedArtwork, setHydratedArtwork] = useState<ConnectivityArtwork | null>(null);
+  const [missingArtworkBlob, setMissingArtworkBlob] = useState(false);
 
   useEffect(() => {
     if (!studioOverride) {
       setHydratedArtwork(null);
+      setMissingArtworkBlob(false);
       return;
     }
     const baseArt = studioOverride.artwork;
@@ -106,6 +108,7 @@ export function LocationConnectivitySection({
       Boolean(baseArt.imageUrl && baseArt.imageUrl.startsWith('data:image/'));
     if (!needsHydration) {
       setHydratedArtwork(baseArt);
+      setMissingArtworkBlob(false);
       return;
     }
 
@@ -118,6 +121,7 @@ export function LocationConnectivitySection({
       }
       activeUrl = res.objectUrl;
       setHydratedArtwork(res.artwork);
+      setMissingArtworkBlob(res.missingBlob);
     });
 
     return () => {
@@ -133,9 +137,13 @@ export function LocationConnectivitySection({
 
   const mapConfig = useMemo<ConnectivityMapConfig>(() => {
     if (studioOverride) {
+      const matchedHydrated =
+        hydratedArtwork && hydratedArtwork.projectId === studioOverride.artwork.projectId
+          ? hydratedArtwork
+          : studioOverride.artwork;
       return studioDocumentToMapConfig({
         ...studioOverride,
-        artwork: hydratedArtwork ?? studioOverride.artwork,
+        artwork: matchedHydrated,
       });
     }
     if (location.connectivityMap) return location.connectivityMap;
@@ -407,6 +415,17 @@ export function LocationConnectivitySection({
                 onToggleFullscreen={() => setFullscreen(true)}
                 isDemoData={mapConfig.isDemoData}
               />
+              {missingArtworkBlob ? (
+                <p
+                  role="alert"
+                  className="mt-2.5 rounded-sm border border-[#C47958]/40 bg-[#F8EFEA] px-3 py-2 font-mono text-[10.5px] leading-relaxed text-[#5C301E]"
+                >
+                  Custom map artwork was not found in this browser&apos;s IndexedDB storage. Showing
+                  the fallback schematic at saved dimensions ({mapConfig.viewBoxWidth}×
+                  {mapConfig.viewBoxHeight} px) so route coordinates stay aligned — re-upload or
+                  import JSON in Admin Connectivity Studio to restore the image.
+                </p>
+              ) : null}
               <p className="mt-2.5 font-mono text-[10px] leading-relaxed text-ink-muted">
                 {location.mapPlaceholderNote} Route curves are illustrative schematic styling;
                 distances and travel times are admin-entered values, never computed from SVG geometry.
@@ -566,6 +585,19 @@ export function LocationConnectivitySection({
                                 <span className="inline-flex items-center gap-1">
                                   <Navigation className="h-2.5 w-2.5 text-[#7B5822]" aria-hidden="true" />
                                   {lm.distanceKm.toFixed(1)} km
+                                </span>
+                              ) : null}
+                              {lm.routeStatus === 'unlinked' ? (
+                                <span className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-[#84342C]">
+                                  No route linked
+                                </span>
+                              ) : lm.routeStatus === 'missing' ? (
+                                <span className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-[#84342C]">
+                                  Route missing
+                                </span>
+                              ) : lm.routeStatus === 'insufficient' ? (
+                                <span className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-[#84342C]">
+                                  &lt;2 pts
                                 </span>
                               ) : null}
                             </div>

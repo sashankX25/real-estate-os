@@ -62,14 +62,18 @@ export interface ConnectivityRoute {
   readonly id: EntityId;
   readonly projectId: EntityId;
   readonly name: string;
+  /** Optional explicit inverse link to the owning destination record (`connectivity_destinations.id`). */
+  readonly destinationId?: EntityId;
   readonly waypoints: readonly SchematicPoint[];
   readonly smoothing: RouteSmoothingMode;
-  /** Optional multiplier (0.2..1) refining corner rounding for balanced/smooth modes. */
+  /** Optional multiplier (0.2..1) refining curve strength for balanced/smooth modes. */
   readonly smoothingScale?: number;
   readonly colorToken?: 'copper' | 'forest' | 'slate';
   readonly isDemoData?: boolean;
   readonly updatedAt: ISODateString;
 }
+
+export type RouteLinkStatus = 'linked' | 'unlinked' | 'missing' | 'insufficient';
 
 /**
  * Separated destination record (Supabase-ready: `connectivity_destinations`).
@@ -110,6 +114,9 @@ export interface LocationLandmark {
   readonly description?: string;
   readonly icon?: LandmarkIconKey;
   readonly routeId?: EntityId;
+  readonly routeName?: string;
+  /** Set by studioDocumentToLandmarks so the public map never fabricates a fallback curve for broken/unlinked Studio routes. */
+  readonly routeStatus?: RouteLinkStatus;
   readonly distanceVerified?: boolean;
   /** Optional normalized coordinates (0..1) for the illustrative SVG schematic map. */
   readonly mapPosition?: SchematicPoint;
