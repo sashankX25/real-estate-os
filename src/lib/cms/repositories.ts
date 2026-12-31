@@ -261,8 +261,9 @@ export function buildDefaultConnectivityDocForProject(
     return SYLVAN_GROVE_STUDIO_DOCUMENT;
   }
   const now = new Date().toISOString();
+  const siteId = `site-${project.id}`;
   return {
-    version: 1,
+    version: 2,
     artwork: {
       id: `art-${project.id}`,
       projectId: project.id,
@@ -270,6 +271,7 @@ export function buildDefaultConnectivityDocForProject(
       width: 960,
       height: 600,
       projectLabel: project.name,
+      siteLocationId: siteId,
       projectPoint: { x: 0.48, y: 0.52 },
       primaryCorridorLabel: 'Primary Highway (Demo)',
       secondaryCorridorLabel: 'Arterial Road (Demo)',
@@ -280,8 +282,22 @@ export function buildDefaultConnectivityDocForProject(
     },
     destinations: [
       {
+        id: siteId,
+        projectId: project.id,
+        pinType: 'site_location',
+        name: project.name,
+        category: 'connectivity',
+        icon: 'map-pin',
+        position: { x: 0.48, y: 0.52 },
+        distanceVerified: false,
+        description: 'Primary project site location anchor. All destinations and routes originate here.',
+        isDemoData: true,
+        updatedAt: now,
+      },
+      {
         id: `${project.id}-lm-1`,
         projectId: project.id,
+        pinType: 'destination',
         name: 'Highway Interchange (Demo)',
         category: 'connectivity',
         icon: 'route',
@@ -300,6 +316,8 @@ export function buildDefaultConnectivityDocForProject(
         id: `${project.id}-rt-1`,
         projectId: project.id,
         name: 'Interchange Connector',
+        destinationId: `${project.id}-lm-1`,
+        originSiteLocationId: siteId,
         smoothing: 'balanced',
         smoothingScale: 1,
         colorToken: 'copper',

@@ -4,12 +4,8 @@ import { AlertTriangle, CheckCircle2, Download, FileText, Lock, ShieldCheck, X }
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import {
-  DocumentDownloadsRepository,
-  EnquiriesRepository,
-  MediaLibraryRepository,
-  SIMULATED_DEMO_OTP_CODE,
-} from '@/lib/cms';
+import { PublicCmsApi } from '@/lib/api/cmsClient';
+import { MediaLibraryRepository, SIMULATED_DEMO_OTP_CODE } from '@/lib/cms';
 import type { ProjectDocument } from '@/types';
 
 export interface DocumentGateModalProps {
@@ -25,14 +21,25 @@ const PHONE_REGEX = /^[+\d][\d\s-]{8,18}\d$/;
 
 /**
  * Triggers a safe browser download for a project document:
- * - Resolves IndexedDB binary Blob when `mediaId` is attached.
- * - Uses `publicUrl` only for free demo assets.
+ * - Prefers server-issued signed URL (or public URL strictly for free docs).
+ * - Falls back to local IndexedDB blob only when testing unsaved local media.
  * - Generates a clearly labelled placeholder text receipt for demo docs without uploaded binaries.
  */
 export async function triggerDocumentDownload(
   doc: ProjectDocument,
   projectName: string,
+  signedUrl?: string | null,
 ): Promise<boolean> {
+  if (signedUrl) {
+    const a = window.document.createElement('a');
+    a.href = signedUrl;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.download = doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+    a.click();
+    return true;
+  }
+
   if (doc.mediaId) {
     const blob = await MediaLibraryRepository.getBlob(doc.mediaId);
     if (blob) {
@@ -49,21 +56,17 @@ export async function triggerDocumentDownload(
   if (doc.accessMode === 'free' && doc.publicUrl) {
     const a = window.document.createElement('a');
     a.href = doc.publicUrl;
-    a.download = doc.fileName || true as unknown as string;
+    a.download = doc.fileName || (true as unknown as string);
     a.click();
     return true;
   }
 
-  // Clearly labelled demo placeholder file (never exposes protected prod URLs).
   const content = [
     `${projectName} — ${doc.title}`,
     `Document Type: ${doc.type}`,
     `Access Mode: ${doc.accessMode}`,
-    `Status: ILLUSTRATIVE DEMO PLACEHOLDER (no binary uploaded in CMS Media Library)`,
+    `Status: DEMO PLACEHOLDER (no binary uploaded to Supabase Storage yet)`,
     `Generated: ${new Date().toISOString()}`,
-    '',
-    'Upload a real PDF inside Admin CMS → Media Library and attach it to this document.',
-    'Phase 5–6 will serve protected documents via signed Supabase Storage URLs.',
   ].join('\n');
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -121,34 +124,22 @@ export function DocumentGateModal({
   const finalizeUnlock = async (verificationStatus: 'enquiry-captured' | 'demo-otp-simulated') => {
     if (!doc) return;
     setBusy(true);
-    const leadRes = EnquiriesRepository.create({
+    setError(null);
+    const res = await PublicCmsApi.requestDocumentDownload({
       projectId,
-      projectName,
       documentId: doc.id,
-      documentTitle: doc.title,
-      fullName,
-      phone,
-      email,
-      message: `Requested document download: ${doc.title} (${doc.accessMode}).`,
-      consentAccepted: true,
-      source: 'document-download',
-      verificationStatus: verificationStatus === 'demo-otp-simulated' ? 'demo-otp-simulated' : 'none',
-    });
-
-    DocumentDownloadsRepository.record({
-      documentId: doc.id,
-      documentTitle: doc.title,
-      projectId,
-      projectName,
-      leadId: leadRes.ok ? leadRes.enquiry.id : undefined,
       fullName: fullName.trim(),
       phone: phone.trim(),
-      accessMode: doc.accessMode,
-      verificationStatus,
-      source: 'document-download',
+      email: email.trim() || undefined,
+      otpCode: verificationStatus === 'demo-otp-simulated' ? otpInput.trim() : undefined,
     });
+    if (!res.ok) {
+      setBusy(false);
+      setError(res.error);
+      return;
+    }
 
-    await triggerDocumentDownload(doc, projectName);
+    await triggerDocumentDownload(doc, projectName, res.downloadUrl);
     setBusy(false);
     setStep('done');
     onCompleted?.(doc);

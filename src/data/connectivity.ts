@@ -101,6 +101,7 @@ export const SYLVAN_GROVE_DEMO_ARTWORK: ConnectivityArtwork = {
   width: 960,
   height: 600,
   projectLabel: 'The Sylvan Grove (Demo)',
+  siteLocationId: 'site-demo-sylvan-grove',
   projectPoint: { x: 0.46, y: 0.52 },
   primaryCorridorLabel: 'East Expressway (Demo)',
   secondaryCorridorLabel: 'Arterial Road (Demo)',
@@ -119,6 +120,7 @@ export const SYLVAN_GROVE_DEMO_ROUTES: readonly ConnectivityRoute[] = [
     id: 'rt-sg-interchange',
     projectId: 'demo-sylvan-grove',
     name: 'Expressway Interchange Route',
+    originSiteLocationId: 'site-demo-sylvan-grove',
     smoothing: 'balanced',
     colorToken: 'copper',
     waypoints: [
@@ -270,6 +272,19 @@ export const SYLVAN_GROVE_DEMO_ROUTES: readonly ConnectivityRoute[] = [
  * All distances and drive times are explicitly illustrative demo placeholders.
  */
 export const SYLVAN_GROVE_DEMO_DESTINATIONS: readonly ConnectivityDestination[] = [
+  {
+    id: 'site-demo-sylvan-grove',
+    projectId: 'demo-sylvan-grove',
+    pinType: 'site_location',
+    name: 'The Sylvan Grove (Demo)',
+    category: 'connectivity',
+    icon: 'map-pin',
+    position: { x: 0.46, y: 0.52 },
+    distanceVerified: false,
+    description: 'Primary project site location anchor. All destinations and routes originate here.',
+    isDemoData: true,
+    updatedAt: DEMO_TIMESTAMP,
+  },
   {
     id: 'lm-1',
     projectId: 'demo-sylvan-grove',
@@ -443,6 +458,12 @@ export const SYLVAN_GROVE_CONNECTIVITY_MAP: ConnectivityMapConfig = {
 };
 
 export function studioDocumentToLandmarks(doc: ConnectivityStudioDocument): LocationLandmark[] {
+  const sitePin =
+    doc.destinations.find((d) => d.pinType === 'site_location') ??
+    (doc.artwork.siteLocationId
+      ? doc.destinations.find((d) => d.id === doc.artwork.siteLocationId)
+      : undefined);
+
   const routeMap = new Map(doc.routes.map((r) => [r.id, r]));
   const routeByDestinationId = new Map<string, ConnectivityRoute>();
   for (const route of doc.routes) {
@@ -451,46 +472,59 @@ export function studioDocumentToLandmarks(doc: ConnectivityStudioDocument): Loca
     }
   }
 
-  return doc.destinations.map((dest) => {
-    const explicitRoute = dest.routeId ? routeMap.get(dest.routeId) : undefined;
-    const inverseRoute = !explicitRoute ? routeByDestinationId.get(dest.id) : undefined;
-    const route = explicitRoute ?? inverseRoute;
+  // Strictly EXCLUDE the primary `site_location` pin from ordinary external destination lists & category totals.
+  return doc.destinations
+    .filter((dest) => dest.pinType !== 'site_location' && (!sitePin || dest.id !== sitePin.id))
+    .map((dest) => {
+      const explicitRoute = dest.routeId ? routeMap.get(dest.routeId) : undefined;
+      const inverseRoute = !explicitRoute ? routeByDestinationId.get(dest.id) : undefined;
+      const route = explicitRoute ?? inverseRoute;
 
-    const routeStatus: LocationLandmark['routeStatus'] = route
-      ? route.waypoints.length >= 2
-        ? 'linked'
-        : 'insufficient'
-      : dest.routeId
-        ? 'missing'
-        : 'unlinked';
+      const routeStatus: LocationLandmark['routeStatus'] = route
+        ? route.waypoints.length >= 2
+          ? 'linked'
+          : 'insufficient'
+        : dest.routeId
+          ? 'missing'
+          : 'unlinked';
 
-    return {
-      id: dest.id,
-      projectId: dest.projectId,
-      name: dest.name,
-      category: dest.category,
-      description: dest.description,
-      icon: dest.icon,
-      distanceKm: dest.distanceKm,
-      driveTimeMinutes: dest.driveTimeMinutes,
-      distanceVerified: dest.distanceVerified,
-      routeId: route?.id ?? dest.routeId,
-      routeName: route?.name,
-      routeStatus,
-      mapPosition: dest.position,
-      routeWaypoints: route?.waypoints,
-      routeSmoothing: route?.smoothing ?? 'balanced',
-      routeSmoothingScale: route?.smoothingScale ?? 1,
-    };
-  });
+      return {
+        id: dest.id,
+        projectId: dest.projectId,
+        pinType: 'destination',
+        name: dest.name,
+        category: dest.category,
+        description: dest.description,
+        icon: dest.icon,
+        distanceKm: dest.distanceKm,
+        driveTimeMinutes: dest.driveTimeMinutes,
+        distanceVerified: dest.distanceVerified,
+        routeId: route?.id ?? dest.routeId,
+        routeName: route?.name,
+        originSiteLocationId: route?.originSiteLocationId ?? sitePin?.id ?? doc.artwork.siteLocationId,
+        needsOriginReview: Boolean(route?.needsOriginReview),
+        routeStatus,
+        mapPosition: dest.position,
+        routeWaypoints: route?.waypoints,
+        routeSmoothing: route?.smoothing ?? 'balanced',
+        routeSmoothingScale: route?.smoothingScale ?? 1,
+      };
+    });
 }
 
 export function studioDocumentToMapConfig(doc: ConnectivityStudioDocument): ConnectivityMapConfig {
+  const sitePin =
+    doc.destinations.find((d) => d.pinType === 'site_location') ??
+    (doc.artwork.siteLocationId
+      ? doc.destinations.find((d) => d.id === doc.artwork.siteLocationId)
+      : undefined);
+
   return {
     viewBoxWidth: doc.artwork.width || SCHEMATIC_VIEWBOX.width,
     viewBoxHeight: doc.artwork.height || SCHEMATIC_VIEWBOX.height,
-    projectLabel: doc.artwork.projectLabel,
-    projectPoint: doc.artwork.projectPoint,
+    projectLabel: sitePin?.name || doc.artwork.projectLabel,
+    siteLocationId: sitePin?.id || doc.artwork.siteLocationId,
+    projectPoint: sitePin?.position || doc.artwork.projectPoint,
     primaryCorridorLabel: doc.artwork.primaryCorridorLabel ?? 'Primary Expressway (Demo)',
     secondaryCorridorLabel: doc.artwork.secondaryCorridorLabel ?? 'Arterial Road (Demo)',
     ringRoadLabel: doc.artwork.ringRoadLabel ?? 'Ring Arc (Demo)',

@@ -150,18 +150,18 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       ) : null}
 
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Permanent demo-mode notice */}
+        {/* Shared database persistence notice */}
         <div
           role="note"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-[#C47958]/35 bg-[#F8EFEA] px-4 py-2 text-[11px] text-[#5C301E] sm:px-6"
+          className="flex flex-wrap items-center justify-between gap-2 border-b border-brand/25 bg-[#EEF2ED] px-4 py-2 text-[11px] text-[#1A3128] sm:px-6"
         >
           <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.09em]">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#B35D3B]" aria-hidden="true" />
-            DEMO MODE — LOCAL BROWSER DATA
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#7B5822]" aria-hidden="true" />
+            SHARED DATABASE CMS — DRAFT / LIVE PUBLISHING
           </span>
-          <span className="text-[11px] leading-snug text-[#5C301E]/90">
-            Edits &amp; uploads stay in this browser only — do not enter real leads or confidential
-            data. Shared publishing arrives with Supabase in Phase 5.
+          <span className="text-[11px] leading-snug text-[#1A3128]/85">
+            Draft saves stay private until you click &ldquo;Publish Live&rdquo;. Media uploads persist
+            in remote Storage.
           </span>
         </div>
 

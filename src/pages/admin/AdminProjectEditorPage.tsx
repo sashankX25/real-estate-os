@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowDown,
@@ -11,6 +11,7 @@ import {
   GlobeLock,
   Image as ImageIcon,
   Layers,
+  Loader2,
   Map as MapIcon,
   MapPin,
   Plus,
@@ -25,10 +26,10 @@ import { MasterplanEditor } from '@/components/masterplan';
 import { Badge, Button, Surface } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
 import { useDocumentMeta } from '@/hooks';
+import { AdminCmsApi } from '@/lib/api/cmsClient';
 import {
   buildDefaultConnectivityDocForProject,
   formatBytes,
-  ProjectsRepository,
   slugifyProjectName,
 } from '@/lib/cms';
 import type {
@@ -65,9 +66,15 @@ const TABS: readonly { readonly id: EditorTab; readonly label: string; readonly 
 
 export function AdminProjectEditorPage() {
   const { projectId } = useParams<{ projectId: string }>();
-  const initialProject = useMemo(() => ProjectsRepository.getById(projectId), [projectId]);
 
-  const [project, setProject] = useState<ProjectRecord | undefined>(initialProject);
+  const [project, setProject] = useState<ProjectRecord | undefined>(undefined);
+  const [loading, setLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [publishState, setPublishState] = useState<'idle' | 'saving' | 'publishing' | 'unpublishing' | 'failed'>('idle');
+  const [driftDialog, setDriftDialog] = useState<{
+    message: string;
+    flaggedRoutes: readonly { readonly id: string; readonly name: string }[];
+  } | null>(null);
   const [tab, setTab] = useState<EditorTab>('general');
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [pickerTarget, setPickerTarget] = useState<
@@ -77,9 +84,31 @@ export function AdminProjectEditorPage() {
     | { kind: 'doc-file'; docId: string }
   >(null);
 
+  const loadProject = useCallback(async () => {
+    if (!projectId) {
+      setNotFound(true);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const res = await AdminCmsApi.getProject(projectId);
+    if (!res.ok) {
+      if (res.status === 404) setNotFound(true);
+      else setFeedback({ kind: 'error', text: res.error });
+      setLoading(false);
+      return;
+    }
+    setProject(res.project);
+    setLoading(false);
+  }, [projectId]);
+
+  useEffect(() => {
+    void loadProject();
+  }, [loadProject]);
+
   useDocumentMeta({
-    title: project ? `Edit ${project.name} — Real Estate OS CMS` : 'Edit Project — CMS',
-    description: 'Multi-section CMS editor for project microsite content, maps, masterplans, and documents.',
+    title: project ? `Edit ${project.name} — Meraki Prop Solutions CMS` : 'Edit Project — CMS',
+    description: 'Multi-section CMS editor for shared-database project microsite content, maps, masterplans, and documents.',
   });
 
   const connectivityDefaultDoc = useMemo(
@@ -87,38 +116,87 @@ export function AdminProjectEditorPage() {
     [project?.id], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  if (!project) {
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-24 font-mono text-xs text-ink-muted">
+        <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+        Loading project from shared database…
+      </div>
+    );
+  }
+
+  if (notFound || !project) {
     return <Navigate to={ROUTES.admin.projects} replace />;
   }
 
-  const slugIsUnique = ProjectsRepository.isSlugUnique(project.slug, project.id);
+  const slugIsUnique = Boolean(project.slug.trim());
   const isLive = project.published && project.status !== 'archived';
 
   const inputClass =
     'mt-1 block w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/25';
 
-  const handleSave = (override?: ProjectRecord) => {
+  const handleSaveDraft = async (override?: ProjectRecord): Promise<boolean> => {
     const target = override ?? project;
-    const res = ProjectsRepository.upsert(target);
+    setPublishState('saving');
+    const res = await AdminCmsApi.saveProjectDraft(target.id, target);
     if (!res.ok) {
+      setPublishState('failed');
+      setFeedback({ kind: 'error', text: res.error });
+      return false;
+    }
+    setProject(res.project);
+    setPublishState('idle');
+    setFeedback({
+      kind: 'success',
+      text: `Saved draft "${res.project.name}" to shared database. Public visitors keep seeing the previous published snapshot until you click "Publish Live".`,
+    });
+    return true;
+  };
+
+  const handlePublishLive = async (acknowledgeOriginDrift = false) => {
+    // Save latest project draft edits first so Publish Live atomically snapshots everything.
+    const savedOk = await handleSaveDraft();
+    if (!savedOk) return;
+    setPublishState('publishing');
+    const res = await AdminCmsApi.publishProject(project.id, { acknowledgeOriginDrift });
+    if (!res.ok) {
+      if (res.code === 'ORIGIN_REVIEW_REQUIRED') {
+        setPublishState('idle');
+        setDriftDialog({
+          message: res.error,
+          flaggedRoutes: res.flaggedRoutes ?? [],
+        });
+        return;
+      }
+      setPublishState('failed');
+      setFeedback({ kind: 'error', text: `Publishing failed: ${res.error}` });
+      return;
+    }
+    setProject(res.project);
+    setDriftDialog(null);
+    setPublishState('idle');
+    setFeedback({
+      kind: 'success',
+      text: `Published "${res.project.name}" live (v${res.contentVersion}) at ${new Date(
+        res.publishedAt,
+      ).toLocaleString()}. Public visitors now see these updates.`,
+    });
+  };
+
+  const handleUnpublish = async () => {
+    setPublishState('unpublishing');
+    const res = await AdminCmsApi.unpublishProject(project.id);
+    if (!res.ok) {
+      setPublishState('failed');
       setFeedback({ kind: 'error', text: res.error });
       return;
     }
     setProject(res.project);
+    setPublishState('idle');
     setFeedback({
       kind: 'success',
-      text: `Saved "${res.project.name}" locally. Public microsites reflect changes immediately when published.`,
+      text: `Unpublished "${res.project.name}". Removed from public website; draft records preserved safely.`,
     });
-  };
-
-  const handleTogglePublish = () => {
-    const nextPublished = !isLive;
-    const next: ProjectRecord = {
-      ...project,
-      published: nextPublished,
-      status: nextPublished && project.status === 'archived' ? 'ongoing' : project.status,
-    };
-    handleSave(next);
   };
 
   const handleEnableInteractiveMasterplan = () => {
@@ -172,11 +250,27 @@ export function AdminProjectEditorPage() {
               {project.name}
             </h1>
             <Badge tone={isLive ? 'accent' : 'neutral'}>
-              {project.status === 'archived' ? 'Archived' : isLive ? 'Published' : 'Draft'}
+              {publishState === 'publishing'
+                ? 'Publishing…'
+                : publishState === 'failed'
+                  ? 'Publish Failed'
+                  : project.status === 'archived'
+                    ? 'Archived'
+                    : isLive
+                      ? 'Published'
+                      : project.publicationStatus === 'unpublished'
+                        ? 'Unpublished'
+                        : 'Draft'}
             </Badge>
+            {project.hasUnpublishedChanges ? (
+              <Badge tone="neutral">Unpublished Draft Changes</Badge>
+            ) : null}
           </div>
-          <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+          <p className="mt-1 font-mono text-[11px] text-ink-muted">
             /projects/{project.slug}
+            {project.publishedAt
+              ? ` · Last published: ${new Date(project.publishedAt).toLocaleString()}`
+              : ' · Not yet published live'}
           </p>
         </div>
 
@@ -184,23 +278,78 @@ export function AdminProjectEditorPage() {
           <Link
             to={ROUTES.admin.projectPreview(project.id)}
             onClick={() => {
-              ProjectsRepository.upsert(project);
+              void handleSaveDraft();
             }}
             className="inline-flex h-9 items-center gap-1.5 rounded-sm border border-border-strong bg-surface px-3 text-xs font-medium uppercase tracking-[0.08em] text-ink hover:bg-surface-muted"
           >
             <Eye className="h-3.5 w-3.5" />
             Preview Draft
           </Link>
-          <Button variant="secondary" size="sm" onClick={handleTogglePublish}>
-            {isLive ? <GlobeLock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
-            <span>{isLive ? 'Unpublish' : 'Publish'}</span>
-          </Button>
-          <Button variant="primary" size="sm" onClick={() => handleSave()}>
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={publishState !== 'idle'}
+            onClick={() => void handleSaveDraft()}
+          >
             <Save className="h-3.5 w-3.5" />
-            <span>Save Project</span>
+            <span>{publishState === 'saving' ? 'Saving Draft…' : 'Save Draft'}</span>
+          </Button>
+          {isLive ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={publishState !== 'idle'}
+              onClick={() => void handleUnpublish()}
+            >
+              <GlobeLock className="h-3.5 w-3.5" />
+              <span>{publishState === 'unpublishing' ? 'Unpublishing…' : 'Unpublish'}</span>
+            </Button>
+          ) : null}
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={publishState !== 'idle'}
+            onClick={() => void handlePublishLive(false)}
+          >
+            <Globe className="h-3.5 w-3.5" />
+            <span>{publishState === 'publishing' ? 'Publishing…' : 'Publish Live'}</span>
           </Button>
         </div>
       </div>
+
+      {driftDialog ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-surface-deep/75 p-4 backdrop-blur-xs"
+          onClick={() => setDriftDialog(null)}
+        >
+          <Surface variant="elevated" className="w-full max-w-md space-y-4 p-6" onClick={(e) => e.stopPropagation()}>
+            <h2 className="font-display text-2xl font-medium text-ink">
+              Review route origins before publishing
+            </h2>
+            <p className="text-xs leading-relaxed text-ink-secondary">{driftDialog.message}</p>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setDriftDialog(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDriftDialog(null);
+                  setTab('connectivity');
+                }}
+              >
+                Open Connectivity
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => void handlePublishLive(true)}>
+                Publish Anyway
+              </Button>
+            </div>
+          </Surface>
+        </div>
+      ) : null}
 
       {feedback ? (
         <div
@@ -1003,16 +1152,18 @@ export function AdminProjectEditorPage() {
         </div>
       ) : null}
 
-      {/* TAB 5: Integrated Connectivity Map Studio (Reused, Project-Scoped) */}
+      {/* TAB 5: Integrated Connectivity Map Studio (Reused, Project-Scoped, Shared DB) */}
       {tab === 'connectivity' && connectivityDefaultDoc ? (
         <div className="space-y-3">
           <p className="font-mono text-[11px] text-ink-muted">
-            Editing isolated map document for <strong>{project.name}</strong> ({project.id}). Saves
-            directly to this project&apos;s IndexedDB artwork &amp; local route/destination records.
+            Editing shared connectivity document for <strong>{project.name}</strong> ({project.id}).
+            Map artwork uploads to Supabase Storage; &ldquo;Save Map Draft&rdquo; stays private
+            until you click &ldquo;Publish Live&rdquo; above.
           </p>
           <ConnectivityStudioEditor
             key={project.id}
             defaultDocument={connectivityDefaultDoc}
+            persistenceMode="server"
           />
         </div>
       ) : null}
@@ -1211,6 +1362,10 @@ export function AdminProjectEditorPage() {
                       fileName: item.name,
                       mimeType: item.mimeType,
                       fileSizeBytes: item.sizeBytes,
+                      storageBucket: item.storageBucket,
+                      storagePath: item.storagePath,
+                      isPrivate: d.accessMode !== 'free' ? true : Boolean(item.isPrivate),
+                      publicUrl: d.accessMode === 'free' ? item.publicUrl : undefined,
                       updatedAt: new Date().toISOString(),
                     }
                   : d,

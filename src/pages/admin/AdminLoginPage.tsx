@@ -76,15 +76,15 @@ export function AdminLoginPage() {
 
         <div
           role="note"
-          className="mb-4 rounded-sm border border-[#C47958]/40 bg-[#F8EFEA] px-4 py-2.5 text-center text-[#5C301E]"
+          className="mb-4 rounded-sm border border-brand/25 bg-[#EEF2ED] px-4 py-2.5 text-center text-[#1A3128]"
         >
           <p className="flex items-center justify-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#B35D3B]" aria-hidden="true" />
-            DEMO MODE — LOCAL BROWSER DATA
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-[#7B5822]" aria-hidden="true" />
+            SHARED DATABASE CMS — DEMO ADMIN LOGIN
           </p>
-          <p className="mt-1 text-[11px] leading-snug text-[#5C301E]/90">
-            Demo testing only. Edits stay inside this browser and do not affect other visitors. Do
-            not enter real client leads or confidential data.
+          <p className="mt-1 text-[11px] leading-snug text-[#1A3128]/85">
+            Draft saves stay private until you click &ldquo;Publish Live&rdquo;. Session cookies are
+            verified server-side; Supabase Auth replaces demo login next.
           </p>
         </div>
 

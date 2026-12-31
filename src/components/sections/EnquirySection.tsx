@@ -7,7 +7,7 @@ import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
 import { Surface } from '@/components/ui/Surface';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EnquiriesRepository } from '@/lib/cms';
+import { PublicCmsApi } from '@/lib/api/cmsClient';
 import { MOTION_EASE } from '@/lib/motion';
 import type { CompanyProfile, ProjectRecord } from '@/types';
 
@@ -50,7 +50,7 @@ function validateForm(values: FormValues): FormErrors {
     errors.email = 'Please enter a valid email address.';
   }
   if (!values.consent) {
-    errors.consent = 'Please confirm consent to proceed with this demo submission.';
+    errors.consent = 'Please confirm consent to proceed.';
   }
 
   return errors;
@@ -67,6 +67,8 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
     consent: false,
   });
   const [errors, setErrors] = useState<FormErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SubmittedReceipt | null>(null);
 
   useEffect(() => {
@@ -81,9 +83,10 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
     if (errors[key]) {
       setErrors((prev) => ({ ...prev, [key]: undefined }));
     }
+    if (submitError) setSubmitError(null);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const validationErrors = validateForm(values);
     if (Object.keys(validationErrors).length > 0) {
@@ -92,9 +95,10 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
     }
 
     const matchedProject = projects.find((p) => p.id === values.projectId);
-    const refDigits = String(Date.now()).slice(-6);
+    setSubmitting(true);
+    setSubmitError(null);
 
-    EnquiriesRepository.create({
+    const res = await PublicCmsApi.submitEnquiry({
       projectId: matchedProject?.id,
       projectName: matchedProject ? matchedProject.name : 'General Advisory',
       fullName: values.fullName,
@@ -105,9 +109,15 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
       source: preselectedProjectId ? 'microsite-enquiry' : 'corporate-contact',
     });
 
+    setSubmitting(false);
+    if (!res.ok) {
+      setSubmitError(res.error);
+      return;
+    }
+
     setReceipt({
-      referenceId: `DEMO-REQ-${refDigits}`,
-      fullName: values.fullName.trim(),
+      referenceId: res.enquiry.referenceId,
+      fullName: res.enquiry.fullName,
       projectLabel: matchedProject ? matchedProject.name : 'General Advisory',
     });
     setErrors({});
@@ -176,7 +186,7 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
             )}
 
             <div className="mt-6">
-              <Badge tone="accent">Demo Form · Local Browser Data</Badge>
+              <Badge tone="accent">Private Shared Inbox</Badge>
             </div>
           </div>
 
@@ -193,12 +203,12 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                 >
                   <CheckCircle2 className="h-9 w-9 text-status-available" aria-hidden="true" />
                   <h3 className="mt-4 font-display text-3xl font-medium text-ink">
-                    Demo enquiry recorded, {receipt.fullName}.
+                    Enquiry received, {receipt.fullName}.
                   </h3>
                   <p className="mt-3 text-sm leading-relaxed text-ink-secondary sm:text-base">
                     Your enquiry for <strong className="font-semibold text-ink">{receipt.projectLabel}</strong>{' '}
-                    passed client-side validation. Because Phase 1 operates without a live backend,
-                    no data was transmitted or stored on a server.
+                    has been securely saved in our shared enquiry inbox. Our team will follow up
+                    shortly.
                   </p>
                   <p className="mt-4 inline-flex rounded-sm border border-border bg-surface-muted px-3 py-1.5 font-mono text-xs text-ink">
                     Reference: {receipt.referenceId}
@@ -210,7 +220,12 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                   </div>
                 </motion.div>
               ) : (
-                <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
+                  {submitError ? (
+                    <p role="alert" className="rounded-sm bg-status-sold-bg px-3.5 py-2.5 text-xs text-status-sold">
+                      {submitError}
+                    </p>
+                  ) : null}
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
                       <label htmlFor="enquiry-name" className="block text-xs font-semibold uppercase tracking-[0.1em] text-ink">
@@ -331,8 +346,8 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                         className="mt-0.5 h-4 w-4 shrink-0 rounded-xs border-border-strong accent-brand"
                       />
                       <span>
-                        I understand this is a Phase 1 demo form. Submitting validates my entry
-                        locally and does not send personal data to any live server.
+                        I consent to Meraki Prop Solutions storing these enquiry details to respond
+                        to my request.
                       </span>
                     </label>
                     {errors.consent ? (
@@ -343,8 +358,8 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                   </div>
 
                   <div className="pt-2">
-                    <Button type="submit" variant="primary" size="lg" className="w-full sm:w-auto">
-                      Submit Demo Enquiry
+                    <Button type="submit" variant="primary" size="lg" disabled={submitting} className="w-full sm:w-auto">
+                      {submitting ? 'Submitting…' : 'Submit Enquiry'}
                     </Button>
                   </div>
                 </form>

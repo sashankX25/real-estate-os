@@ -224,3 +224,54 @@ export function jsonResponse(body, status = 200, extraHeaders = {}) {
     },
   });
 }
+
+export function publicJsonResponse(body, etag, status = 200) {
+  const headers = {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'public, max-age=0, must-revalidate',
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (etag) headers.ETag = etag;
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+/**
+ * Verifies the HMAC-signed HttpOnly admin session cookie (and optional same-origin check for mutations).
+ * Returns `{ ok: true, session }` or `{ ok: false, response }`.
+ */
+export function requireAdminSession(req, { checkOrigin = false } = {}) {
+  if (checkOrigin && !isSameOriginRequest(req)) {
+    return {
+      ok: false,
+      response: jsonResponse({ ok: false, error: 'Cross-origin request rejected.' }, 403),
+    };
+  }
+  const config = getDemoAuthConfig();
+  if (!config.configured) {
+    return {
+      ok: false,
+      response: jsonResponse(
+        { ok: false, configured: false, error: config.error, missing: config.missing },
+        503,
+      ),
+    };
+  }
+  const cookies = parseCookieHeader(req.headers.get('cookie'));
+  const token = cookies[SESSION_COOKIE_NAME];
+  const session = verifySessionToken(token, config);
+  if (!session) {
+    return {
+      ok: false,
+      response: jsonResponse({ ok: false, authenticated: false, error: 'Admin authentication required.' }, 401),
+    };
+  }
+  return { ok: true, session };
+}
+
+export function extractRouteParam(req, patternPrefix) {
+  const pathname = new URL(req.url).pathname;
+  if (!pathname.startsWith(patternPrefix)) return null;
+  const rest = pathname.slice(patternPrefix.length).split('/')[0];
+  return rest ? decodeURIComponent(rest) : null;
+}
+

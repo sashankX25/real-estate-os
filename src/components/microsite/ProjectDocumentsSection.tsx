@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
-import { DocumentDownloadsRepository, formatBytes } from '@/lib/cms';
+import { formatBytes } from '@/lib/cms';
+import { PublicCmsApi } from '@/lib/api/cmsClient';
 import type { ProjectDocument } from '@/types';
 import { DocumentGateModal, triggerDocumentDownload } from './DocumentGateModal';
 
@@ -39,17 +40,15 @@ export function ProjectDocumentsSection({
 
   const handleClick = async (doc: ProjectDocument) => {
     if (doc.accessMode === 'free') {
-      DocumentDownloadsRepository.record({
-        documentId: doc.id,
-        documentTitle: doc.title,
+      const res = await PublicCmsApi.requestDocumentDownload({
         projectId,
-        projectName,
-        accessMode: 'free',
-        verificationStatus: 'not-required',
-        source: 'document-download',
+        documentId: doc.id,
       });
-      await triggerDocumentDownload(doc, projectName);
-      setFreeNotice(`Downloading "${doc.title}" (logged in CMS).`);
+      await triggerDocumentDownload(
+        res.ok && res.downloadUrl ? { ...doc, publicUrl: res.downloadUrl } : doc,
+        projectName,
+      );
+      setFreeNotice(`Downloading "${doc.title}".`);
       window.setTimeout(() => setFreeNotice(null), 4000);
       return;
     }

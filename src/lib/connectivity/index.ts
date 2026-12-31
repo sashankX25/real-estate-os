@@ -42,3 +42,15 @@ export {
   validateStudioImport,
 } from './storage';
 export type { HydratedArtworkResult, StorageWriteResult, StudioBlobCommit } from './storage';
+export {
+  computeNormalizedDistance,
+  ensureProjectSiteLocation,
+  flagDriftedRoutesForSiteMove,
+  getExternalDestinations,
+  getPrimarySiteLocation,
+  isSiteLocationPin,
+  restoreRoutePreviousGeometry,
+  SITE_DRIFT_THRESHOLD,
+  snapRouteStartToSite,
+  sortDestinationsWithSiteFirst,
+} from './siteLocation';

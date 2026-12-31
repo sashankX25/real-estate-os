@@ -2,29 +2,59 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 /**
- * Local Vite dev-server middleware mounting the exact Netlify Functions v2 handlers
- * on `/api/admin/{login,session,logout}` so local testing mirrors Netlify production.
- * Reads DEMO_ADMIN_EMAIL / DEMO_ADMIN_PASSWORD / ADMIN_SESSION_SECRET strictly from process.env.
+ * Local Vite dev-server middleware mounting ALL Netlify Functions v2 handlers
+ * under `/api/admin/*` and `/api/public/*` so local testing mirrors production identically.
  */
+function matchFunctionRoute(urlPath) {
+  if (urlPath === '/api/admin/login') return { file: 'admin-login.mjs', params: {} };
+  if (urlPath === '/api/admin/session') return { file: 'admin-session.mjs', params: {} };
+  if (urlPath === '/api/admin/logout') return { file: 'admin-logout.mjs', params: {} };
+  if (urlPath === '/api/admin/projects') return { file: 'admin-projects.mjs', params: {} };
+  if (urlPath === '/api/admin/media') return { file: 'admin-media.mjs', params: {} };
+  if (urlPath === '/api/admin/company') return { file: 'admin-company.mjs', params: {} };
+  if (urlPath === '/api/admin/enquiries') return { file: 'admin-enquiries.mjs', params: {} };
+  if (urlPath === '/api/admin/downloads') return { file: 'admin-downloads.mjs', params: {} };
+  if (urlPath === '/api/admin/migrate-local') return { file: 'admin-migrate-local.mjs', params: {} };
+
+  if (urlPath === '/api/public/site') return { file: 'public-site.mjs', params: {} };
+  if (urlPath === '/api/public/enquiries') return { file: 'public-enquiries.mjs', params: {} };
+  if (urlPath === '/api/public/documents/download') {
+    return { file: 'public-document-download.mjs', params: {} };
+  }
+
+  let m = urlPath.match(/^\/api\/public\/projects\/([^/]+)$/);
+  if (m) return { file: 'public-project.mjs', params: { slug: decodeURIComponent(m[1]) } };
+
+  m = urlPath.match(/^\/api\/admin\/projects\/([^/]+)\/publish$/);
+  if (m) return { file: 'admin-project-publish.mjs', params: { id: decodeURIComponent(m[1]) } };
+
+  m = urlPath.match(/^\/api\/admin\/projects\/([^/]+)\/unpublish$/);
+  if (m) return { file: 'admin-project-unpublish.mjs', params: { id: decodeURIComponent(m[1]) } };
+
+  m = urlPath.match(/^\/api\/admin\/projects\/([^/]+)\/duplicate$/);
+  if (m) return { file: 'admin-project-duplicate.mjs', params: { id: decodeURIComponent(m[1]) } };
+
+  m = urlPath.match(/^\/api\/admin\/projects\/([^/]+)\/connectivity$/);
+  if (m) return { file: 'admin-connectivity.mjs', params: { id: decodeURIComponent(m[1]) } };
+
+  m = urlPath.match(/^\/api\/admin\/projects\/([^/]+)$/);
+  if (m) return { file: 'admin-project-item.mjs', params: { id: decodeURIComponent(m[1]) } };
+
+  return null;
+}
+
 export function createAdminAuthMiddleware() {
   return async (req, res, next) => {
     const urlPath = (req.url ?? '').split('?')[0];
-    let fileName = null;
-    if (urlPath === '/api/admin/login') {
-      fileName = 'admin-login.mjs';
-    } else if (urlPath === '/api/admin/session') {
-      fileName = 'admin-session.mjs';
-    } else if (urlPath === '/api/admin/logout') {
-      fileName = 'admin-logout.mjs';
-    }
-    if (!fileName) {
+    const match = matchFunctionRoute(urlPath);
+    if (!match) {
       next();
       return;
     }
 
     try {
       const fileUrl = pathToFileURL(
-        path.resolve(process.cwd(), 'netlify', 'functions', fileName),
+        path.resolve(process.cwd(), 'netlify', 'functions', match.file),
       ).href;
       const mod = await import(fileUrl);
       const chunks = [];
@@ -44,7 +74,7 @@ export function createAdminAuthMiddleware() {
         headers,
         body: req.method && !['GET', 'HEAD'].includes(req.method) ? rawBody : undefined,
       });
-      const webRes = await mod.default(webReq);
+      const webRes = await mod.default(webReq, { params: match.params });
       res.statusCode = webRes.status;
       webRes.headers.forEach((value, key) => {
         res.setHeader(key, value);
@@ -57,7 +87,7 @@ export function createAdminAuthMiddleware() {
       res.end(
         JSON.stringify({
           ok: false,
-          error: err instanceof Error ? err.message : 'Local auth middleware error.',
+          error: err instanceof Error ? err.message : 'Local API middleware error.',
         }),
       );
     }

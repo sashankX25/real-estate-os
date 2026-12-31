@@ -34,6 +34,7 @@ import { MOTION_EASE } from '@/lib/motion';
 import type {
   ConnectivityArtwork,
   ConnectivityMapConfig,
+  ConnectivityStudioDocument,
   LandmarkCategory,
   LocationLandmark,
   ProjectLocationInfo,
@@ -44,6 +45,8 @@ export interface LocationConnectivitySectionProps {
   readonly projectId?: string;
   readonly projectName?: string;
   readonly isDemoData?: boolean;
+  /** Published or draft-preview ConnectivityStudioDocument loaded from shared Supabase DB. */
+  readonly publishedConnectivity?: ConnectivityStudioDocument | null;
 }
 
 const SHORT_CATEGORY_LABELS: Partial<Record<LandmarkCategory, string>> = {
@@ -65,6 +68,7 @@ export function LocationConnectivitySection({
   projectId,
   projectName = 'Project Site',
   isDemoData = true,
+  publishedConnectivity,
 }: LocationConnectivitySectionProps) {
   const reducedMotion = useReducedMotion();
   const cmsVersion = useCmsVersion();
@@ -75,8 +79,12 @@ export function LocationConnectivitySection({
     return buildDefaultConnectivityDocForProject({ id: projectId, name: projectName, isDemoData });
   }, [projectId, projectName, isDemoData]);
 
-  // Merge local per-project Studio overrides over project fallback document (if saved in CMS/Studio).
+  // Prefer shared-database connectivity document whenever provided (never mix stale localStorage over server truth).
+  const hasServerDoc = publishedConnectivity !== undefined;
   const studioOverride = useMemo(() => {
+    if (hasServerDoc) {
+      return publishedConnectivity;
+    }
     void cmsVersion;
     if (!projectId) return null;
     if (projectId === SYLVAN_GROVE_STUDIO_DOCUMENT.artwork.projectId) {
@@ -91,7 +99,7 @@ export function LocationConnectivitySection({
           window.localStorage.getItem(`reos.connectivity.v1.${projectId}.routes`),
       );
     return hasSaved ? loaded : null;
-  }, [projectId, fallbackStudioDoc, cmsVersion]);
+  }, [hasServerDoc, publishedConnectivity, projectId, fallbackStudioDoc, cmsVersion]);
 
   const [hydratedArtwork, setHydratedArtwork] = useState<ConnectivityArtwork | null>(null);
   const [missingArtworkBlob, setMissingArtworkBlob] = useState(false);
@@ -104,8 +112,9 @@ export function LocationConnectivitySection({
     }
     const baseArt = studioOverride.artwork;
     const needsHydration =
-      Boolean(baseArt.artworkBlobKey) ||
-      Boolean(baseArt.imageUrl && baseArt.imageUrl.startsWith('data:image/'));
+      !hasServerDoc &&
+      (Boolean(baseArt.artworkBlobKey) ||
+        Boolean(baseArt.imageUrl && baseArt.imageUrl.startsWith('data:image/')));
     if (!needsHydration) {
       setHydratedArtwork(baseArt);
       setMissingArtworkBlob(false);
@@ -128,11 +137,11 @@ export function LocationConnectivitySection({
       cancelled = true;
       if (activeUrl) URL.revokeObjectURL(activeUrl);
     };
-  }, [studioOverride, fallbackStudioDoc.artwork]);
+  }, [studioOverride, hasServerDoc, fallbackStudioDoc.artwork]);
 
   const effectiveLandmarks = useMemo<readonly LocationLandmark[]>(() => {
     if (studioOverride) return studioDocumentToLandmarks(studioOverride);
-    return location.landmarks;
+    return location.landmarks.filter((lm) => lm.pinType !== 'site_location');
   }, [studioOverride, location.landmarks]);
 
   const mapConfig = useMemo<ConnectivityMapConfig>(() => {
@@ -427,8 +436,10 @@ export function LocationConnectivitySection({
                 </p>
               ) : null}
               <p className="mt-2.5 font-mono text-[10px] leading-relaxed text-ink-muted">
-                {location.mapPlaceholderNote} Route curves are illustrative schematic styling;
-                distances and travel times are admin-entered values, never computed from SVG geometry.
+                All routes originate from <strong className="font-semibold text-ink">{mapConfig.projectLabel}</strong>{' '}
+                (primary site marker). Route curves reflect saved custom geometry; distances and
+                travel times are admin-entered values from the project site, never computed from SVG
+                geometry.
               </p>
             </div>
 
@@ -459,7 +470,8 @@ export function LocationConnectivitySection({
                           ? `${String(activeGroup.items.length).padStart(2, '0')} ${
                               activeGroup.items.length === 1 ? 'Place' : 'Places'
                             }`
-                          : 'Directory'}
+                          : 'Directory'}{' '}
+                        · Excl. Site Pin
                       </p>
                       <h3 className="mt-1 font-display text-[26px] font-medium leading-tight text-[#1A3128]">
                         {activeGroup

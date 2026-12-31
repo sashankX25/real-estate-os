@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   FileText,
   Image as ImageIcon,
+  Loader2,
+  Lock,
   Search,
   Trash2,
   Upload,
@@ -11,12 +13,8 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Surface } from '@/components/ui';
 import { useDocumentMeta } from '@/hooks';
-import {
-  CMS_MEDIA_LIMITS,
-  formatBytes,
-  MediaLibraryRepository,
-  useCmsVersion,
-} from '@/lib/cms';
+import { AdminCmsApi, fileToBase64 } from '@/lib/api/cmsClient';
+import { CMS_MEDIA_LIMITS, formatBytes, validateCmsMediaFile } from '@/lib/cms';
 import type { CmsMediaFolder, CmsMediaItem } from '@/types';
 
 const FOLDERS: readonly { readonly id: CmsMediaFolder | 'all'; readonly label: string }[] = [
@@ -30,40 +28,28 @@ const FOLDERS: readonly { readonly id: CmsMediaFolder | 'all'; readonly label: s
 ];
 
 function MediaThumb({ item }: { readonly item: CmsMediaItem }) {
-  const [url, setUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (item.kind === 'document') return;
-    let active = true;
-    let created: string | null = null;
-    void MediaLibraryRepository.getBlobUrl(item.id).then((res) => {
-      if (!active) {
-        if (res) URL.revokeObjectURL(res);
-        return;
-      }
-      created = res;
-      setUrl(res);
-    });
-    return () => {
-      active = false;
-      if (created) URL.revokeObjectURL(created);
-    };
-  }, [item.id, item.kind]);
-
-  if (item.kind === 'document') {
+  if (item.kind === 'document' || item.isPrivate) {
     return (
-      <div className="flex aspect-[4/3] items-center justify-center bg-[#F4EFE4] text-accent">
-        <FileText className="h-10 w-10" aria-hidden="true" />
+      <div className="flex aspect-[4/3] flex-col items-center justify-center gap-1 bg-[#F4EFE4] text-accent">
+        {item.isPrivate ? (
+          <Lock className="h-8 w-8" aria-hidden="true" />
+        ) : (
+          <FileText className="h-9 w-9" aria-hidden="true" />
+        )}
+        <span className="font-mono text-[9px] uppercase tracking-[0.08em]">
+          {item.isPrivate ? 'Private Bucket' : 'PDF'}
+        </span>
       </div>
     );
   }
 
   return (
     <div className="aspect-[4/3] overflow-hidden bg-surface-muted">
-      {url ? (
+      {item.publicUrl ? (
         <img
-          src={url}
+          src={item.publicUrl}
           alt={item.alt}
+          style={{ objectPosition: item.focalPoint || '50% 50%' }}
           className="h-full w-full object-cover"
           loading="lazy"
         />
@@ -84,26 +70,40 @@ export function MediaPickerModal({
 }: {
   readonly open: boolean;
   readonly filterKind?: 'image' | 'document';
-  readonly onSelect: (item: CmsMediaItem, objectUrl: string | null) => void;
+  readonly onSelect: (item: CmsMediaItem, persistentUrl: string | null) => void;
   readonly onClose: () => void;
 }) {
-  const cmsVersion = useCmsVersion();
+  const [allItems, setAllItems] = useState<CmsMediaItem[]>([]);
+  const [loading, setLoading] = useState(false);
   const [query, setQuery] = useState('');
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const items = useMemo(() => {
-    void cmsVersion;
-    return MediaLibraryRepository.list().filter((item) => {
-      if (filterKind === 'image' && item.kind === 'document') return false;
-      if (filterKind === 'document' && item.kind !== 'document') return false;
-      if (query.trim() && !item.name.toLowerCase().includes(query.toLowerCase())) return false;
-      return true;
-    });
-  }, [cmsVersion, filterKind, query]);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const res = await AdminCmsApi.listMedia();
+    setLoading(false);
+    if (!res.ok) {
+      setError(res.error);
+      return;
+    }
+    setError(null);
+    setAllItems(res.items);
+  }, []);
+
+  useEffect(() => {
+    if (open) void load();
+  }, [open, load]);
 
   if (!open) return null;
+
+  const items = allItems.filter((item) => {
+    if (filterKind === 'image' && item.kind === 'document') return false;
+    if (filterKind === 'document' && item.kind !== 'document') return false;
+    if (query.trim() && !item.name.toLowerCase().includes(query.toLowerCase())) return false;
+    return true;
+  });
 
   const handleUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -111,14 +111,28 @@ export function MediaPickerModal({
     if (!file) return;
     setUploading(true);
     setError(null);
-    const res = await MediaLibraryRepository.upload(
-      file,
-      filterKind === 'document' ? 'documents' : 'projects',
-    );
+    const checked = await validateCmsMediaFile(file);
+    if (!checked.ok) {
+      setUploading(false);
+      setError(checked.error);
+      return;
+    }
+    const dataBase64 = await fileToBase64(checked.blob);
+    const res = await AdminCmsApi.uploadMedia({
+      name: file.name,
+      mimeType: checked.mimeType,
+      dataBase64,
+      folder: filterKind === 'document' ? 'documents' : 'projects',
+      width: checked.width,
+      height: checked.height,
+      isPrivate: filterKind === 'document',
+    });
     setUploading(false);
     if (!res.ok) {
       setError(res.error);
+      return;
     }
+    setAllItems((prev) => [res.item, ...prev]);
   };
 
   return (
@@ -134,7 +148,7 @@ export function MediaPickerModal({
         className="flex max-h-[85svh] w-full max-w-3xl flex-col overflow-hidden rounded-sm border border-border-strong bg-canvas shadow-md"
       >
         <div className="flex items-center justify-between border-b border-border bg-[#F7F3EA] px-5 py-3.5">
-          <h3 className="font-display text-2xl font-medium text-ink">Select from Media Library</h3>
+          <h3 className="font-display text-2xl font-medium text-ink">Select from Shared Media Library</h3>
           <button
             type="button"
             onClick={onClose}
@@ -168,7 +182,7 @@ export function MediaPickerModal({
           />
           <Button variant="primary" size="sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" />
-            <span>{uploading ? 'Uploading...' : 'Upload New'}</span>
+            <span>{uploading ? 'Uploading to Storage…' : 'Upload New'}</span>
           </Button>
         </div>
 
@@ -179,10 +193,14 @@ export function MediaPickerModal({
         ) : null}
 
         <div className="flex-1 overflow-y-auto p-5">
-          {items.length === 0 ? (
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 py-12 font-mono text-xs text-ink-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />
+              Loading shared media…
+            </div>
+          ) : items.length === 0 ? (
             <p className="py-12 text-center text-xs text-ink-muted">
-              No matching media uploaded yet. Click &ldquo;Upload New&rdquo; to store a file in
-              IndexedDB.
+              No matching media uploaded yet. Click &ldquo;Upload New&rdquo; to store in Supabase Storage.
             </p>
           ) : (
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
@@ -190,9 +208,8 @@ export function MediaPickerModal({
                 <button
                   key={item.id}
                   type="button"
-                  onClick={async () => {
-                    const url = await MediaLibraryRepository.getBlobUrl(item.id);
-                    onSelect(item, url);
+                  onClick={() => {
+                    onSelect(item, item.isPrivate ? null : item.publicUrl ?? null);
                     onClose();
                   }}
                   className="cursor-pointer overflow-hidden rounded-sm border border-border-strong bg-surface text-left transition-colors hover:border-brand"
@@ -214,11 +231,13 @@ export function MediaPickerModal({
 
 export function AdminMediaLibraryPage() {
   useDocumentMeta({
-    title: 'Media Library — Real Estate OS CMS',
-    description: 'IndexedDB-backed binary media library for images and project documents.',
+    title: 'Media Library — Meraki Prop Solutions CMS',
+    description: 'Persistent Supabase Storage media library for public imagery and private gated PDFs.',
   });
 
-  const cmsVersion = useCmsVersion();
+  const [allItems, setAllItems] = useState<CmsMediaItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
   const [folder, setFolder] = useState<CmsMediaFolder | 'all'>('all');
   const [uploadFolder, setUploadFolder] = useState<CmsMediaFolder>('projects');
   const [query, setQuery] = useState('');
@@ -226,14 +245,26 @@ export function AdminMediaLibraryPage() {
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const items = useMemo(() => {
-    void cmsVersion;
-    return MediaLibraryRepository.list().filter((item) => {
-      if (folder !== 'all' && item.folder !== folder) return false;
-      if (query.trim() && !item.name.toLowerCase().includes(query.toLowerCase())) return false;
-      return true;
-    });
-  }, [cmsVersion, folder, query]);
+  const loadMedia = useCallback(async () => {
+    setLoading(true);
+    const res = await AdminCmsApi.listMedia();
+    setLoading(false);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setAllItems(res.items);
+  }, []);
+
+  useEffect(() => {
+    void loadMedia();
+  }, [loadMedia]);
+
+  const items = allItems.filter((item) => {
+    if (folder !== 'all' && item.folder !== folder) return false;
+    if (query.trim() && !item.name.toLowerCase().includes(query.toLowerCase())) return false;
+    return true;
+  });
 
   const selected = items.find((i) => i.id === selectedId) ?? null;
 
@@ -241,22 +272,56 @@ export function AdminMediaLibraryPage() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    const res = await MediaLibraryRepository.upload(file, uploadFolder);
+    setUploading(true);
+    const checked = await validateCmsMediaFile(file);
+    if (!checked.ok) {
+      setUploading(false);
+      setFeedback({ kind: 'error', text: checked.error });
+      return;
+    }
+    const dataBase64 = await fileToBase64(checked.blob);
+    const res = await AdminCmsApi.uploadMedia({
+      name: file.name,
+      mimeType: checked.mimeType,
+      dataBase64,
+      folder: uploadFolder,
+      width: checked.width,
+      height: checked.height,
+      isPrivate: checked.kind === 'document',
+    });
+    setUploading(false);
     if (!res.ok) {
       setFeedback({ kind: 'error', text: res.error });
       return;
     }
+    setAllItems((prev) => [res.item, ...prev]);
     setSelectedId(res.item.id);
     setFeedback({
       kind: 'success',
-      text: `Uploaded "${res.item.name}" (${formatBytes(res.item.sizeBytes)}) to IndexedDB.`,
+      text: `Uploaded "${res.item.name}" (${formatBytes(res.item.sizeBytes)}) to ${
+        res.item.isPrivate ? 'private protected bucket' : 'public Supabase Storage'
+      }.`,
     });
   };
 
+  const handleMetaPatch = async (id: string, patch: Partial<Pick<CmsMediaItem, 'alt' | 'folder' | 'focalPoint'>>) => {
+    const res = await AdminCmsApi.updateMediaMeta(id, patch);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setAllItems((prev) => prev.map((m) => (m.id === id ? res.item : m)));
+  };
+
   const handleDelete = async (item: CmsMediaItem) => {
-    await MediaLibraryRepository.remove(item.id);
+    const res = await AdminCmsApi.deleteMedia(item.id);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setAllItems((prev) => prev.filter((m) => m.id !== item.id));
     if (selectedId === item.id) setSelectedId(null);
-    setFeedback({ kind: 'success', text: `Deleted "${item.name}" from library and IndexedDB.` });
+    setFeedback({ kind: 'success', text: `Deleted "${item.name}" from shared Storage.` });
   };
 
   return (
@@ -264,12 +329,12 @@ export function AdminMediaLibraryPage() {
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-accent">
-            IndexedDB Binary Storage
+            Shared Supabase Object Storage
           </p>
           <h1 className="mt-1 font-display text-4xl font-medium text-ink">Media Library</h1>
           <p className="mt-1 text-xs text-ink-secondary">
             PNG/JPG/WEBP up to {formatBytes(CMS_MEDIA_LIMITS.maxImageBytes)}, SVG up to{' '}
-            {formatBytes(CMS_MEDIA_LIMITS.maxSvgBytes)}, PDF up to{' '}
+            {formatBytes(CMS_MEDIA_LIMITS.maxSvgBytes)}, private PDFs up to{' '}
             {formatBytes(CMS_MEDIA_LIMITS.maxPdfBytes)}.
           </p>
         </div>
@@ -294,9 +359,9 @@ export function AdminMediaLibraryPage() {
             onChange={(e) => void handleUpload(e)}
             className="hidden"
           />
-          <Button variant="primary" size="sm" onClick={() => fileRef.current?.click()}>
+          <Button variant="primary" size="sm" disabled={uploading} onClick={() => fileRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Upload Media</span>
+            <span>{uploading ? 'Uploading…' : 'Upload Media'}</span>
           </Button>
         </div>
       </div>
@@ -349,12 +414,17 @@ export function AdminMediaLibraryPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-8">
-          {items.length === 0 ? (
+          {loading ? (
+            <div className="flex items-center justify-center gap-2 py-16 font-mono text-xs text-ink-muted">
+              <Loader2 className="h-4 w-4 animate-spin text-accent" />
+              Loading shared media library…
+            </div>
+          ) : items.length === 0 ? (
             <Surface variant="elevated" className="py-16 text-center">
               <p className="font-display text-2xl font-medium text-ink">No media uploaded yet</p>
               <p className="mt-1 text-xs text-ink-muted">
-                Upload project photography, SVG maps, masterplans, or PDF brochures. Files persist
-                in IndexedDB across refreshes.
+                Upload project photography, SVG maps, masterplans, or protected PDFs. Published
+                images are served globally from Supabase Storage.
               </p>
             </Surface>
           ) : (
@@ -378,7 +448,7 @@ export function AdminMediaLibraryPage() {
                         {formatBytes(item.sizeBytes)}
                       </span>
                       <Badge tone="neutral" className="py-0 text-[9px]">
-                        {item.folder}
+                        {item.isPrivate ? 'private' : item.folder}
                       </Badge>
                     </div>
                   </div>
@@ -399,6 +469,7 @@ export function AdminMediaLibraryPage() {
                 <div>Name: {selected.name}</div>
                 <div>Type: {selected.mimeType}</div>
                 <div>Size: {formatBytes(selected.sizeBytes)}</div>
+                <div>Bucket: {selected.isPrivate ? 'Private (Signed URLs only)' : 'Public Media'}</div>
                 {selected.width && selected.height ? (
                   <div>Dimensions: {selected.width}×{selected.height} px</div>
                 ) : null}
@@ -410,7 +481,11 @@ export function AdminMediaLibraryPage() {
                 <input
                   id="media-alt"
                   value={selected.alt}
-                  onChange={(e) => MediaLibraryRepository.updateMeta(selected.id, { alt: e.target.value })}
+                  onChange={(e) => {
+                    const alt = e.target.value;
+                    setAllItems((prev) => prev.map((m) => (m.id === selected.id ? { ...m, alt } : m)));
+                  }}
+                  onBlur={(e) => void handleMetaPatch(selected.id, { alt: e.target.value })}
                   className="mt-1 block w-full rounded-sm border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink"
                 />
               </div>
@@ -422,9 +497,7 @@ export function AdminMediaLibraryPage() {
                   id="media-folder"
                   value={selected.folder}
                   onChange={(e) =>
-                    MediaLibraryRepository.updateMeta(selected.id, {
-                      folder: e.target.value as CmsMediaFolder,
-                    })
+                    void handleMetaPatch(selected.id, { folder: e.target.value as CmsMediaFolder })
                   }
                   className="mt-1 block w-full rounded-sm border border-border-strong bg-surface px-3 py-1.5 text-xs text-ink"
                 >

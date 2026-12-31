@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
+  AlertCircle,
   Archive,
   CheckCircle2,
   Copy,
@@ -8,8 +9,9 @@ import {
   Eye,
   Globe,
   GlobeLock,
+  Loader2,
   Plus,
-  RotateCcw,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
@@ -17,78 +19,136 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Surface } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
 import { useDocumentMeta } from '@/hooks';
-import { ProjectsRepository, useCmsVersion } from '@/lib/cms';
+import { AdminCmsApi } from '@/lib/api/cmsClient';
 import type { ProjectRecord } from '@/types';
 
 type FilterMode = 'all' | 'published' | 'draft' | 'archived';
 
 export function AdminProjectsPage() {
   useDocumentMeta({
-    title: 'Projects — Real Estate OS CMS',
-    description: 'Create, duplicate, edit, publish, archive, and delete projects.',
+    title: 'Projects — Meraki Prop Solutions CMS',
+    description: 'Create, duplicate, edit, publish live, unpublish, archive, and delete shared-database projects.',
   });
 
   const navigate = useNavigate();
-  const cmsVersion = useCmsVersion();
+  const [allProjects, setAllProjects] = useState<ProjectRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterMode>('all');
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     | { kind: 'publish'; project: ProjectRecord; target: boolean }
     | { kind: 'delete'; project: ProjectRecord }
     | null
   >(null);
 
-  const projects = useMemo(() => {
-    void cmsVersion;
-    return ProjectsRepository.list().filter((p) => {
-      if (filter === 'published' && !(p.published && p.status !== 'archived')) return false;
-      if (filter === 'draft' && (p.published || p.status === 'archived')) return false;
-      if (filter === 'archived' && p.status !== 'archived') return false;
-      if (query.trim()) {
-        const q = query.toLowerCase();
-        return (
-          p.name.toLowerCase().includes(q) ||
-          p.slug.toLowerCase().includes(q) ||
-          p.locationLabel.toLowerCase().includes(q)
-        );
-      }
-      return true;
+  const loadProjects = useCallback(async () => {
+    setLoading(true);
+    const res = await AdminCmsApi.listProjects();
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      setLoading(false);
+      return;
+    }
+    setAllProjects(res.projects);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void loadProjects();
+  }, [loadProjects]);
+
+  const projects = allProjects.filter((p) => {
+    if (filter === 'published' && !(p.published && p.status !== 'archived')) return false;
+    if (filter === 'draft' && (p.published || p.status === 'archived')) return false;
+    if (filter === 'archived' && p.status !== 'archived') return false;
+    if (query.trim()) {
+      const q = query.toLowerCase();
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.slug.toLowerCase().includes(q) ||
+        p.locationLabel.toLowerCase().includes(q)
+      );
+    }
+    return true;
+  });
+
+  const handleCreate = async () => {
+    setBusyId('new');
+    const res = await AdminCmsApi.createProject({ name: 'New Project' });
+    setBusyId(null);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    navigate(ROUTES.admin.projectEdit(res.project.id));
+  };
+
+  const handleDuplicate = async (project: ProjectRecord) => {
+    setBusyId(project.id);
+    const res = await AdminCmsApi.duplicateProject(project.id);
+    setBusyId(null);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setFeedback({
+      kind: 'success',
+      text: `Duplicated "${project.name}" as draft "${res.project.name}".`,
     });
-  }, [cmsVersion, filter, query]);
-
-  const handleCreate = () => {
-    const res = ProjectsRepository.createBlank('New Project');
-    if (res.ok) {
-      navigate(ROUTES.admin.projectEdit(res.project.id));
-    }
+    await loadProjects();
   };
 
-  const handleDuplicate = (project: ProjectRecord) => {
-    const res = ProjectsRepository.duplicate(project.id);
-    if (res.ok) {
-      setFeedback(`Duplicated "${project.name}" as draft "${res.project.name}".`);
+  const handleArchive = async (project: ProjectRecord) => {
+    setBusyId(project.id);
+    const res = await AdminCmsApi.saveProjectDraft(project.id, {
+      ...project,
+      status: 'archived',
+    });
+    setBusyId(null);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
     }
-  };
-
-  const handleArchive = (project: ProjectRecord) => {
-    ProjectsRepository.archive(project.id);
-    setFeedback(`Archived "${project.name}" and unpublished it from the public site.`);
+    setFeedback({
+      kind: 'success',
+      text: `Archived "${project.name}" and removed it from the public website.`,
+    });
+    await loadProjects();
   };
 
   const handleConfirm = async () => {
     if (!confirmAction) return;
+    setBusyId(confirmAction.project.id);
     if (confirmAction.kind === 'publish') {
-      ProjectsRepository.setPublished(confirmAction.project.id, confirmAction.target);
-      setFeedback(
-        confirmAction.target
-          ? `Published "${confirmAction.project.name}" — now live on the public site.`
-          : `Unpublished "${confirmAction.project.name}" — moved back to Draft.`,
-      );
+      const res = confirmAction.target
+        ? await AdminCmsApi.publishProject(confirmAction.project.id)
+        : await AdminCmsApi.unpublishProject(confirmAction.project.id);
+      if (!res.ok) {
+        setFeedback({ kind: 'error', text: res.error });
+      } else {
+        setFeedback({
+          kind: 'success',
+          text: confirmAction.target
+            ? `Published "${confirmAction.project.name}" live — public visitors now see the updated snapshot.`
+            : `Unpublished "${confirmAction.project.name}" — removed from public website without deleting records.`,
+        });
+        await loadProjects();
+      }
     } else if (confirmAction.kind === 'delete') {
-      await ProjectsRepository.remove(confirmAction.project.id);
-      setFeedback(`Deleted "${confirmAction.project.name}" and cleared its local map document.`);
+      const res = await AdminCmsApi.deleteProject(confirmAction.project.id);
+      if (!res.ok) {
+        setFeedback({ kind: 'error', text: res.error });
+      } else {
+        setFeedback({
+          kind: 'success',
+          text: `Deleted "${confirmAction.project.name}" and its connectivity records from the shared database.`,
+        });
+        await loadProjects();
+      }
     }
+    setBusyId(null);
     setConfirmAction(null);
   };
 
@@ -97,33 +157,37 @@ export function AdminProjectsPage() {
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-accent">
-            Portfolio Management
+            Shared Portfolio Management
           </p>
           <h1 className="mt-1 font-display text-4xl font-medium text-ink">Projects</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              ProjectsRepository.resetSeeds();
-              setFeedback('Restored default seeded demo projects.');
-            }}
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset Seeds</span>
+          <Button variant="ghost" size="sm" onClick={() => void loadProjects()}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            <span>Refresh</span>
           </Button>
-          <Button variant="primary" size="sm" onClick={handleCreate}>
+          <Button variant="primary" size="sm" disabled={busyId === 'new'} onClick={() => void handleCreate()}>
             <Plus className="h-3.5 w-3.5" />
-            <span>New Project</span>
+            <span>{busyId === 'new' ? 'Creating…' : 'New Project'}</span>
           </Button>
         </div>
       </div>
 
       {feedback ? (
-        <div role="status" className="flex items-center gap-2 rounded-sm border border-status-available/35 bg-status-available-bg px-4 py-2.5 text-xs text-status-available">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{feedback}</span>
+        <div
+          role={feedback.kind === 'error' ? 'alert' : 'status'}
+          className={`flex items-center gap-2 rounded-sm border px-4 py-2.5 text-xs ${
+            feedback.kind === 'error'
+              ? 'border-status-sold/35 bg-status-sold-bg text-status-sold'
+              : 'border-status-available/35 bg-status-available-bg text-status-available'
+          }`}
+        >
+          {feedback.kind === 'error' ? (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
         </div>
       ) : null}
 
@@ -157,17 +221,25 @@ export function AdminProjectsPage() {
       </div>
 
       <Surface variant="elevated" className="overflow-hidden p-0">
-        {projects.length === 0 ? (
-          <p className="py-12 text-center text-sm text-ink-muted">No projects match this filter.</p>
+        {loading ? (
+          <div className="flex items-center justify-center gap-2 py-12 font-mono text-xs text-ink-muted">
+            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            Loading projects…
+          </div>
+        ) : projects.length === 0 ? (
+          <p className="py-12 text-center text-sm text-ink-muted">
+            No projects match this filter. Click &ldquo;New Project&rdquo; or run migration in
+            Company Settings.
+          </p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-left text-sm">
+            <table className="w-full min-w-[720px] text-left text-sm">
               <thead className="border-b border-border bg-[#F7F3EA] font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
                 <tr>
                   <th className="px-4 py-3">Project</th>
                   <th className="px-4 py-3">Slug</th>
-                  <th className="px-4 py-3">Visibility</th>
-                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Publication</th>
+                  <th className="px-4 py-3">Last Published</th>
                   <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
@@ -182,12 +254,19 @@ export function AdminProjectsPage() {
                       </td>
                       <td className="px-4 py-3 font-mono text-xs text-ink-secondary">/{p.slug}</td>
                       <td className="px-4 py-3">
-                        <Badge tone={p.status === 'archived' ? 'neutral' : isLive ? 'accent' : 'neutral'}>
-                          {p.status === 'archived' ? 'Archived' : isLive ? 'Published' : 'Draft'}
-                        </Badge>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Badge tone={p.status === 'archived' ? 'neutral' : isLive ? 'accent' : 'neutral'}>
+                            {p.status === 'archived' ? 'Archived' : isLive ? 'Published' : 'Draft'}
+                          </Badge>
+                          {p.hasUnpublishedChanges ? (
+                            <span className="font-mono text-[9px] uppercase text-[#8C5C1C]">
+                              Unpublished edits
+                            </span>
+                          ) : null}
+                        </div>
                       </td>
-                      <td className="px-4 py-3 font-mono text-[11px] uppercase text-ink-secondary">
-                        {p.status}
+                      <td className="px-4 py-3 font-mono text-[10.5px] text-ink-secondary">
+                        {p.publishedAt ? new Date(p.publishedAt).toLocaleString() : 'Never'}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap justify-end gap-1">
@@ -221,41 +300,45 @@ export function AdminProjectsPage() {
                           ) : null}
                           <button
                             type="button"
+                            disabled={busyId === p.id}
                             onClick={() =>
                               setConfirmAction({ kind: 'publish', project: p, target: !isLive })
                             }
                             aria-label={isLive ? `Unpublish ${p.name}` : `Publish ${p.name}`}
-                            title={isLive ? 'Unpublish' : 'Publish'}
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink-secondary hover:border-brand hover:text-brand"
+                            title={isLive ? 'Unpublish' : 'Publish Live'}
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink-secondary hover:border-brand hover:text-brand disabled:opacity-40"
                           >
                             {isLive ? <GlobeLock className="h-3.5 w-3.5" /> : <Globe className="h-3.5 w-3.5" />}
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDuplicate(p)}
+                            disabled={busyId === p.id}
+                            onClick={() => void handleDuplicate(p)}
                             aria-label={`Duplicate ${p.name}`}
                             title="Duplicate"
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink-secondary hover:bg-surface-muted"
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink-secondary hover:bg-surface-muted disabled:opacity-40"
                           >
                             <Copy className="h-3.5 w-3.5" />
                           </button>
                           {p.status !== 'archived' ? (
                             <button
                               type="button"
-                              onClick={() => handleArchive(p)}
+                              disabled={busyId === p.id}
+                              onClick={() => void handleArchive(p)}
                               aria-label={`Archive ${p.name}`}
                               title="Archive"
-                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink-secondary hover:bg-surface-muted"
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink-secondary hover:bg-surface-muted disabled:opacity-40"
                             >
                               <Archive className="h-3.5 w-3.5" />
                             </button>
                           ) : null}
                           <button
                             type="button"
+                            disabled={busyId === p.id}
                             onClick={() => setConfirmAction({ kind: 'delete', project: p })}
                             aria-label={`Delete ${p.name}`}
                             title="Delete"
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-status-sold hover:bg-status-sold-bg"
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-status-sold hover:bg-status-sold-bg disabled:opacity-40"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -270,7 +353,6 @@ export function AdminProjectsPage() {
         )}
       </Surface>
 
-      {/* Confirmation dialog */}
       {confirmAction ? (
         <div
           role="dialog"
@@ -292,10 +374,10 @@ export function AdminProjectsPage() {
             </h2>
             <p className="text-xs leading-relaxed text-ink-secondary">
               {confirmAction.kind === 'delete'
-                ? `This removes "${confirmAction.project.name}" and its local connectivity map data from this browser.`
+                ? `This permanently deletes "${confirmAction.project.name}" and its connectivity maps/routes from the shared database.`
                 : confirmAction.target
-                  ? `"${confirmAction.project.name}" will appear publicly on the portfolio and at /projects/${confirmAction.project.slug}.`
-                  : `"${confirmAction.project.name}" will be hidden from the public website and moved back to Draft.`}
+                  ? `"${confirmAction.project.name}" and its latest draft connectivity map will be snapshotted and served live at /projects/${confirmAction.project.slug}.`
+                  : `"${confirmAction.project.name}" will be hidden from the public website without deleting underlying draft records.`}
             </p>
             <div className="flex justify-end gap-2 pt-2">
               <Button variant="ghost" size="sm" onClick={() => setConfirmAction(null)}>

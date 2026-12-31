@@ -1,6 +1,6 @@
-import { type CSSProperties, useMemo } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
 import { MasterplanViewer } from '@/components/masterplan';
 import {
   AmenitiesCarousel,
@@ -19,45 +19,95 @@ import {
 } from '@/components/microsite';
 import { EditorialShowcaseSection, EnquirySection } from '@/components/sections';
 import { SkipLink } from '@/components/layout/SkipLink';
-import { Container, Section } from '@/components/ui';
+import { Button, Container, Section } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
+import { DEMO_COMPANY_PROFILE } from '@/data';
 import { useDocumentMeta } from '@/hooks';
 import { AppShell } from '@/layouts';
-import { CompanySettingsRepository, ProjectsRepository, useCmsVersion } from '@/lib/cms';
-import type { ProjectHighlightsSectionData, ProjectRecord } from '@/types';
+import { PublicCmsApi } from '@/lib/api/cmsClient';
+import type {
+  CompanyProfile,
+  ConnectivityStudioDocument,
+  ProjectHighlightsSectionData,
+  ProjectRecord,
+} from '@/types';
 
 export interface ProjectMicrositePageProps {
-  /** Provided only by the dev-only CMS draft preview route. */
+  /** Provided only by the protected CMS Draft Preview route. */
   readonly overrideProject?: ProjectRecord;
+  readonly overrideConnectivity?: ConnectivityStudioDocument | null;
   readonly isDraftPreview?: boolean;
 }
 
 export function ProjectMicrositePage({
   overrideProject,
+  overrideConnectivity,
   isDraftPreview = false,
 }: ProjectMicrositePageProps = {}) {
   const { projectSlug } = useParams<{ projectSlug: string }>();
-  const cmsVersion = useCmsVersion();
+  const [company, setCompany] = useState<CompanyProfile>(DEMO_COMPANY_PROFILE);
+  const [publishedProjects, setPublishedProjects] = useState<ProjectRecord[]>([]);
+  const [project, setProject] = useState<ProjectRecord | null>(overrideProject ?? null);
+  const [connectivity, setConnectivity] = useState<ConnectivityStudioDocument | null>(
+    overrideConnectivity ?? overrideProject?.publishedConnectivity ?? null,
+  );
+  const [loading, setLoading] = useState(!overrideProject);
+  const [errorKind, setErrorKind] = useState<'not-found' | 'server' | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const company = useMemo(() => {
-    void cmsVersion;
-    return CompanySettingsRepository.get();
-  }, [cmsVersion]);
+  const loadPublished = useCallback(async () => {
+    if (overrideProject) {
+      setProject(overrideProject);
+      setConnectivity(overrideConnectivity ?? overrideProject.publishedConnectivity ?? null);
+      setLoading(false);
+      setErrorKind(null);
+      return;
+    }
+    if (!projectSlug) {
+      setProject(null);
+      setLoading(false);
+      setErrorKind('not-found');
+      return;
+    }
 
-  const publishedProjects = useMemo(() => {
-    void cmsVersion;
-    return ProjectsRepository.listPublished();
-  }, [cmsVersion]);
+    setLoading(true);
+    setErrorKind(null);
+    setErrorMessage(null);
 
-  // Public route strictly resolves published, non-archived projects only.
-  const project = useMemo(() => {
-    if (overrideProject) return overrideProject;
-    void cmsVersion;
-    return ProjectsRepository.getBySlug(projectSlug, false);
-  }, [overrideProject, projectSlug, cmsVersion]);
+    const [projRes, siteRes] = await Promise.all([
+      PublicCmsApi.getProject(projectSlug),
+      PublicCmsApi.getSite(),
+    ]);
+
+    if (siteRes.ok) {
+      if (siteRes.company) setCompany(siteRes.company);
+      setPublishedProjects(siteRes.projects);
+    }
+
+    if (!projRes.ok) {
+      setProject(null);
+      setConnectivity(null);
+      setErrorKind(projRes.status === 404 ? 'not-found' : 'server');
+      setErrorMessage(projRes.error);
+      setLoading(false);
+      return;
+    }
+
+    setProject(projRes.project);
+    setConnectivity(projRes.connectivity ?? projRes.project.publishedConnectivity ?? null);
+    setLoading(false);
+  }, [overrideProject, overrideConnectivity, projectSlug]);
+
+  useEffect(() => {
+    void loadPublished();
+  }, [loadPublished]);
 
   useDocumentMeta({
-    title: project ? project.seo.title : 'Project Not Found — Real Estate OS',
+    title: project
+      ? project.seo.title
+      : errorKind === 'server'
+        ? 'Temporarily Unavailable — Meraki Prop Solutions'
+        : 'Project Not Found — Meraki Prop Solutions',
     description: project
       ? project.seo.description
       : 'No published project matches this route.',
@@ -72,13 +122,13 @@ export function ProjectMicrositePage({
     }
     if (project.specifications.length > 0) links.push({ label: 'Specs', href: '#specifications' });
     if (project.gallery.length > 0) links.push({ label: 'Gallery', href: '#gallery' });
-    if (project.location) links.push({ label: 'Location', href: '#location' });
+    if (project.location || connectivity) links.push({ label: 'Location', href: '#location' });
     if (project.masterplanInteractive || project.masterplanPreview) {
       links.push({ label: 'Masterplan', href: '#masterplan' });
     }
     if ((project.documents?.length ?? 0) > 0) links.push({ label: 'Docs', href: '#documents' });
     return links;
-  }, [project]);
+  }, [project, connectivity]);
 
   const highlightsData = useMemo<ProjectHighlightsSectionData | null>(() => {
     if (!project) return null;
@@ -105,6 +155,48 @@ export function ProjectMicrositePage({
     };
   }, [project]);
 
+  if (loading) {
+    return (
+      <AppShell>
+        <div className="flex min-h-[60svh] items-center justify-center gap-2.5 bg-canvas font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
+          <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+          Loading published project…
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (errorKind === 'server') {
+    return (
+      <AppShell>
+        <Section tone="canvas" spacing="spacious">
+          <Container width="narrow" className="text-center">
+            <AlertCircle className="mx-auto h-8 w-8 text-[#B35D3B]" aria-hidden="true" />
+            <h1 className="mt-4 font-display text-4xl font-medium text-ink sm:text-5xl">
+              Project content unavailable.
+            </h1>
+            <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-ink-secondary">
+              {errorMessage || 'Unable to reach the shared database API.'}
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              <Button variant="primary" onClick={() => void loadPublished()}>
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <span>Retry</span>
+              </Button>
+              <Link
+                to={ROUTES.root}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-sm border border-border-strong bg-surface px-5 text-sm font-medium text-ink hover:bg-surface-muted"
+              >
+                <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                Back to Portfolio
+              </Link>
+            </div>
+          </Container>
+        </Section>
+      </AppShell>
+    );
+  }
+
   if (!project) {
     return (
       <AppShell>
@@ -121,7 +213,7 @@ export function ProjectMicrositePage({
               <code className="rounded-xs bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-ink">
                 {projectSlug}
               </code>
-              . Draft and archived projects remain hidden until published.
+              . Draft and unpublished projects remain hidden until published live.
             </p>
             <Link
               to={ROUTES.root}
@@ -143,6 +235,12 @@ export function ProjectMicrositePage({
   };
 
   const hasSplitHighlights = Boolean(highlightsData && (highlightsData.slides?.length ?? 0) > 0);
+  const locationInfo = project.location ?? {
+    addressLine: '',
+    corridorSummary: 'Interactive regional connectivity originating from the project site location.',
+    mapPlaceholderNote: 'Illustrative schematic map — distances and travel times are admin-entered.',
+    landmarks: [],
+  };
 
   return (
     <div id="top" style={themeStyle} className="flex min-h-svh flex-col bg-canvas text-ink">
@@ -151,7 +249,7 @@ export function ProjectMicrositePage({
           role="note"
           className="bg-[#8C5C1C] px-4 py-2 text-center font-mono text-[10.5px] font-semibold uppercase tracking-[0.12em] text-ink-inverse"
         >
-          Draft Preview · Not visible on the public website until published
+          Draft Preview · Not visible on the public website until published live
         </div>
       ) : null}
       <SkipLink targetId="microsite-main" />
@@ -216,12 +314,13 @@ export function ProjectMicrositePage({
           <GalleryLightboxSection gallery={project.gallery} showStack={!hasSplitHighlights} />
         ) : null}
 
-        {project.location ? (
+        {project.location || connectivity ? (
           <LocationConnectivitySection
-            location={project.location}
+            location={locationInfo}
             projectId={project.id}
             projectName={project.name}
-            isDemoData={project.isDemoData}
+            isDemoData={connectivity ? connectivity.artwork.isDemoData : project.isDemoData}
+            publishedConnectivity={connectivity}
           />
         ) : null}
 
@@ -243,7 +342,7 @@ export function ProjectMicrositePage({
         <div className="border-t border-border">
           <EnquirySection
             company={company}
-            projects={publishedProjects}
+            projects={publishedProjects.length > 0 ? publishedProjects : [project]}
             preselectedProjectId={project.id}
           />
         </div>

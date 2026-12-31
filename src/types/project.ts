@@ -155,6 +155,12 @@ export interface ProjectRecord {
   readonly secondaryCtaLabel?: string;
   readonly seo: SeoMeta;
   readonly published: boolean;
+  readonly publicationStatus?: 'draft' | 'published' | 'unpublished' | 'archived';
+  readonly hasUnpublishedChanges?: boolean;
+  readonly contentVersion?: number;
+  readonly publishedAt?: ISODateString;
+  readonly siteLocationId?: EntityId;
+  readonly publishedConnectivity?: import('./location').ConnectivityStudioDocument | null;
   readonly updatedAt: ISODateString;
   readonly isDemoData?: boolean;
   readonly featured?: boolean;

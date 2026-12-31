@@ -44,22 +44,31 @@ import {
   computeNormalizedBounds,
   createOffsetMidpoint,
   dataUrlToBlob,
+  ensureProjectSiteLocation,
   findBestInsertIndex,
+  flagDriftedRoutesForSiteMove,
   formatBytes,
   getArtworkBlob,
+  getExternalDestinations,
+  getPrimarySiteLocation,
   getRouteTurnDiagnostics,
   hydrateArtworkFromStorage,
+  isSiteLocationPin,
   loadStudioDocumentLocal,
+  restoreRoutePreviousGeometry,
   roundNormalized,
   saveArtworkLocal,
   saveArtworkWithBlob,
   saveDestinationsLocal,
   saveRoutesLocal,
   saveStudioDocumentConsistent,
+  snapRouteStartToSite,
+  sortDestinationsWithSiteFirst,
   stripInlineImageUrl,
   validateAndMeasureArtworkBlob,
   validateStudioImport,
 } from '@/lib/connectivity';
+import { AdminCmsApi, fileToBase64 } from '@/lib/api/cmsClient';
 import type {
   ConnectivityArtwork,
   ConnectivityDestination,
@@ -147,6 +156,9 @@ type StudioTab = 'artwork' | 'destinations' | 'routes' | 'preview';
 
 export interface ConnectivityStudioEditorProps {
   readonly defaultDocument: ConnectivityStudioDocument;
+  /** 'server' persists drafts directly to Supabase via Netlify Functions; 'local' uses IndexedDB/localStorage (dev standalone). */
+  readonly persistenceMode?: 'local' | 'server';
+  readonly onSaved?: (doc: ConnectivityStudioDocument) => void;
 }
 
 const SMOOTHING_OPTIONS: readonly { readonly value: RouteSmoothingMode; readonly label: string }[] = [
@@ -244,13 +256,20 @@ function RouteModePreviewThumbnail({
   );
 }
 
-export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudioEditorProps) {
+export function ConnectivityStudioEditor({
+  defaultDocument,
+  persistenceMode = 'local',
+  onSaved,
+}: ConnectivityStudioEditorProps) {
   const reducedMotion = useReducedMotion();
+  const isServerMode = persistenceMode === 'server';
   const projectId = defaultDocument.artwork.projectId;
-  const initialLoaded = useMemo(
-    () => loadStudioDocumentLocal(projectId, defaultDocument),
-    [projectId, defaultDocument],
-  );
+  const initialLoaded = useMemo(() => {
+    const raw = isServerMode
+      ? defaultDocument
+      : loadStudioDocumentLocal(projectId, defaultDocument);
+    return ensureProjectSiteLocation(raw);
+  }, [projectId, defaultDocument, isServerMode]);
 
   const [tab, setTab] = useState<StudioTab>('routes');
   const [artwork, setArtwork] = useState<ConnectivityArtwork>(initialLoaded.artwork);
@@ -258,12 +277,16 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     initialLoaded.destinations,
   );
   const [routes, setRoutes] = useState<readonly ConnectivityRoute[]>(initialLoaded.routes);
+  const [serverSaving, setServerSaving] = useState(false);
   const [artworkHydrating, setArtworkHydrating] = useState(
-    Boolean(
-      initialLoaded.artwork.artworkBlobKey ||
-        initialLoaded.artwork.imageUrl?.startsWith('data:image/'),
-    ),
+    !isServerMode &&
+      Boolean(
+        initialLoaded.artwork.artworkBlobKey ||
+          initialLoaded.artwork.imageUrl?.startsWith('data:image/'),
+      ),
   );
+  const [serverLoaded, setServerLoaded] = useState(!isServerMode);
+  const [confirmSnapSiteModal, setConfirmSnapSiteModal] = useState(false);
 
   const [selectedDestId, setSelectedDestId] = useState<string | null>(
     initialLoaded.destinations[0]?.id ?? null,
@@ -295,6 +318,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   const activeObjectUrlRef = useRef<string | null>(null);
   const dragRoutesSnapshotRef = useRef<readonly ConnectivityRoute[] | null>(null);
   const dragMovedRef = useRef(false);
+  const siteMoveSnapshotRef = useRef<SchematicPoint | null>(null);
   const dragTargetRef = useRef<
     | { kind: 'project' }
     | { kind: 'destination'; id: string }
@@ -310,8 +334,37 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     }
   }, []);
 
-  // Hydrate artwork Blob from IndexedDB (and migrate any legacy Base64 entry once).
+  // Load authoritative connectivity document from Supabase when mounted inside Admin CMS server mode.
   useEffect(() => {
+    if (!isServerMode) return;
+    let cancelled = false;
+    setServerLoaded(false);
+    void AdminCmsApi.getConnectivity(projectId).then((res) => {
+      if (cancelled) return;
+      if (!res.ok) {
+        setFeedback({ kind: 'error', text: res.error });
+        setServerLoaded(true);
+        return;
+      }
+      if (res.document) {
+        const normalized = ensureProjectSiteLocation(res.document);
+        setArtwork(normalized.artwork);
+        setDestinations(normalized.destinations);
+        setRoutes(normalized.routes);
+        setSelectedDestId(normalized.destinations[0]?.id ?? null);
+        setSelectedRouteId(normalized.routes[0]?.id ?? null);
+        setDirty({ artwork: false, destinations: false, routes: false });
+      }
+      setServerLoaded(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isServerMode, projectId]);
+
+  // Hydrate artwork Blob from IndexedDB ONLY in standalone local dev mode.
+  useEffect(() => {
+    if (isServerMode) return;
     const baseArt = initialLoaded.artwork;
     const needsHydration =
       Boolean(baseArt.artworkBlobKey) ||
@@ -348,7 +401,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     return () => {
       cancelled = true;
     };
-  }, [initialLoaded.artwork, defaultDocument.artwork, replaceActiveObjectUrl]);
+  }, [isServerMode, initialLoaded.artwork, defaultDocument.artwork, replaceActiveObjectUrl]);
 
   // Clean up active object URL on unmount.
   useEffect(() => {
@@ -360,22 +413,56 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     };
   }, []);
 
+  const siteLocationPin = useMemo(
+    () => getPrimarySiteLocation(destinations, artwork.siteLocationId),
+    [destinations, artwork.siteLocationId],
+  );
+  const externalDestinations = useMemo(
+    () => getExternalDestinations(destinations, siteLocationPin?.id ?? artwork.siteLocationId),
+    [destinations, siteLocationPin?.id, artwork.siteLocationId],
+  );
+  const sortedDestinations = useMemo(
+    () => sortDestinationsWithSiteFirst(destinations, siteLocationPin?.id ?? artwork.siteLocationId),
+    [destinations, siteLocationPin?.id, artwork.siteLocationId],
+  );
+  const flaggedOriginRoutes = useMemo(
+    () => routes.filter((r) => Boolean(r.needsOriginReview)),
+    [routes],
+  );
+  const recoverableRoutes = useMemo(
+    () => routes.filter((r) => Array.isArray(r.previousWaypoints) && r.previousWaypoints.length > 0),
+    [routes],
+  );
+
   const currentDoc: ConnectivityStudioDocument = useMemo(
-    () => ({ version: 1, artwork, destinations, routes }),
-    [artwork, destinations, routes],
+    () => ({
+      version: 2,
+      artwork: {
+        ...artwork,
+        siteLocationId: siteLocationPin?.id ?? artwork.siteLocationId,
+        projectLabel: siteLocationPin?.name ?? artwork.projectLabel,
+        projectPoint: siteLocationPin?.position ?? artwork.projectPoint,
+      },
+      destinations: sortedDestinations,
+      routes,
+    }),
+    [artwork, siteLocationPin, sortedDestinations, routes],
   );
   const mapConfig = useMemo(() => studioDocumentToMapConfig(currentDoc), [currentDoc]);
   const liveLandmarks = useMemo(() => studioDocumentToLandmarks(currentDoc), [currentDoc]);
 
-  const selectedDestination = destinations.find((d) => d.id === selectedDestId) ?? null;
+  const selectedDestination = sortedDestinations.find((d) => d.id === selectedDestId) ?? null;
+  const isSelectedSitePin = selectedDestination
+    ? isSiteLocationPin(selectedDestination, siteLocationPin?.id ?? artwork.siteLocationId)
+    : false;
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) ?? null;
   const hasUnsavedChanges = dirty.artwork || dirty.destinations || dirty.routes;
 
   const routeLinkAudit = useMemo(() => {
-    const destById = new Map(destinations.map((d) => [d.id, d]));
+    const destById = new Map(externalDestinations.map((d) => [d.id, d]));
     const routeById = new Map(routes.map((r) => [r.id, r]));
     const destinationsForRoute = new Map<string, ConnectivityDestination[]>();
-    for (const d of destinations) {
+    for (const d of externalDestinations) {
       if (d.routeId && routeById.has(d.routeId)) {
         const list = destinationsForRoute.get(d.routeId) ?? [];
         list.push(d);
@@ -408,7 +495,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
       unlinkedLandmarks,
       exactNameMatches,
     };
-  }, [destinations, routes, liveLandmarks]);
+  }, [externalDestinations, routes, liveLandmarks]);
 
   const commitRoutes = useCallback(
     (nextRoutes: readonly ConnectivityRoute[]) => {
@@ -536,22 +623,108 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     };
   };
 
+  const applySiteLocationMove = useCallback(
+    (nextPoint: SchematicPoint, commitDriftCheck = true) => {
+      const siteId = siteLocationPin?.id ?? artwork.siteLocationId ?? `site-${projectId}`;
+      setArtwork((prev) => ({
+        ...prev,
+        siteLocationId: siteId,
+        projectPoint: nextPoint,
+        updatedAt: new Date().toISOString(),
+      }));
+      setDestinations((prev) => {
+        const exists = prev.some((d) => d.id === siteId || d.pinType === 'site_location');
+        if (!exists) {
+          return [
+            {
+              id: siteId,
+              projectId,
+              pinType: 'site_location',
+              name: artwork.projectLabel || 'Project Site Location',
+              category: 'connectivity',
+              icon: 'map-pin',
+              position: nextPoint,
+              distanceVerified: false,
+              description: 'Primary project site location anchor.',
+              isDemoData: artwork.isDemoData,
+              updatedAt: new Date().toISOString(),
+            },
+            ...prev,
+          ];
+        }
+        return prev.map((d) =>
+          d.id === siteId || d.pinType === 'site_location'
+            ? { ...d, pinType: 'site_location', position: nextPoint, updatedAt: new Date().toISOString() }
+            : d,
+        );
+      });
+      setDirty((d) => ({ ...d, artwork: true, destinations: true }));
+
+      if (commitDriftCheck) {
+        setRoutes((prev) => {
+          const checked = flagDriftedRoutesForSiteMove(prev, siteId, nextPoint);
+          if (checked.flaggedCount > 0) {
+            setDirty((d) => ({ ...d, routes: true }));
+            setFeedback({
+              kind: 'error',
+              text: `Site location moved. ${checked.flaggedCount} route(s) flagged for origin review — existing custom curves were preserved.`,
+            });
+          }
+          return checked.routes;
+        });
+      }
+    },
+    [siteLocationPin?.id, artwork.siteLocationId, artwork.projectLabel, artwork.isDemoData, projectId],
+  );
+
+  const handleConfirmSnapAllRoutes = useCallback(() => {
+    const sitePin = siteLocationPin;
+    const sitePt = sitePin?.position ?? artwork.projectPoint;
+    const siteId = sitePin?.id ?? artwork.siteLocationId ?? `site-${projectId}`;
+    commitRoutes(
+      routes.map((r) => (r.needsOriginReview ? snapRouteStartToSite(r, siteId, sitePt) : r)),
+    );
+    setConfirmSnapSiteModal(false);
+    setFeedback({
+      kind: 'success',
+      text: 'Updated starting anchor on flagged routes to the new Project Site Location. Previous waypoints are preserved for recovery.',
+    });
+  }, [siteLocationPin, artwork.projectPoint, artwork.siteLocationId, projectId, routes, commitRoutes]);
+
+  const handleKeepDriftedRoutes = useCallback(() => {
+    setRoutes((prev) => prev.map((r) => ({ ...r, needsOriginReview: false, updatedAt: new Date().toISOString() })));
+    setDirty((d) => ({ ...d, routes: true }));
+    setFeedback({
+      kind: 'success',
+      text: 'Kept all existing custom route curves unchanged and cleared review warnings.',
+    });
+  }, []);
+
+  const handleRestorePreviousRouteGeometry = useCallback(() => {
+    commitRoutes(routes.map((r) => restoreRoutePreviousGeometry(r)));
+    setFeedback({
+      kind: 'success',
+      text: 'Restored previously saved route waypoints prior to origin adjustment.',
+    });
+  }, [routes, commitRoutes]);
+
   const handleCanvasPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
     if (event.button !== 0) return;
     const pt = clientToNormalized(event.clientX, event.clientY);
     if (!pt) return;
 
     if (tab === 'destinations' && placeDestMode) {
-      const nextNum = destinations.length + 1;
+      const nextNum = externalDestinations.length + 1;
       const newDest: ConnectivityDestination = {
         id: `dest-${Date.now().toString(36)}`,
         projectId,
+        pinType: 'destination',
         name: `New Destination ${nextNum}`,
         category: 'connectivity',
         icon: 'map-pin',
         position: pt,
         distanceVerified: false,
-        description: 'Enter verified distance and travel time manually.',
+        description: 'Enter verified distance and travel time from the Project Site Location.',
         isDemoData: true,
         updatedAt: new Date().toISOString(),
       };
@@ -561,7 +734,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
       setPlaceDestMode(false);
       setFeedback({
         kind: 'success',
-        text: `Placed "${newDest.name}" at (${pt.x.toFixed(3)}, ${pt.y.toFixed(3)}). Link it to a route in the inspector below.`,
+        text: `Placed external destination "${newDest.name}" at (${pt.x.toFixed(3)}, ${pt.y.toFixed(3)}). Link it to a route originating from the Project Site Location.`,
       });
       return;
     }
@@ -584,7 +757,12 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
       commitRoutes(
         routes.map((r) =>
           r.id === selectedRoute.id
-            ? { ...r, waypoints: nextWaypoints, updatedAt: new Date().toISOString() }
+            ? {
+                ...r,
+                originSiteLocationId: r.originSiteLocationId || siteLocationPin?.id || artwork.siteLocationId,
+                waypoints: nextWaypoints,
+                updatedAt: new Date().toISOString(),
+              }
             : r,
         ),
       );
@@ -599,13 +777,17 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     if (!pt) return;
 
     if (target.kind === 'project') {
-      setArtwork((prev) => ({ ...prev, projectPoint: pt, updatedAt: new Date().toISOString() }));
-      setDirty((d) => (d.artwork ? d : { ...d, artwork: true }));
+      applySiteLocationMove(pt, false);
     } else if (target.kind === 'destination') {
-      setDestinations((prev) =>
-        prev.map((d) => (d.id === target.id ? { ...d, position: pt, updatedAt: new Date().toISOString() } : d)),
-      );
-      setDirty((d) => (d.destinations ? d : { ...d, destinations: true }));
+      const dest = destinations.find((d) => d.id === target.id);
+      if (dest && isSiteLocationPin(dest, siteLocationPin?.id ?? artwork.siteLocationId)) {
+        applySiteLocationMove(pt, false);
+      } else {
+        setDestinations((prev) =>
+          prev.map((d) => (d.id === target.id ? { ...d, position: pt, updatedAt: new Date().toISOString() } : d)),
+        );
+        setDirty((d) => (d.destinations ? d : { ...d, destinations: true }));
+      }
     } else if (target.kind === 'waypoint') {
       dragMovedRef.current = true;
       setRoutes((prev) =>
@@ -621,8 +803,19 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   };
 
   const handleCanvasPointerUp = () => {
+    const target = dragTargetRef.current;
     if (
-      dragTargetRef.current?.kind === 'waypoint' &&
+      target?.kind === 'project' ||
+      (target?.kind === 'destination' &&
+        siteLocationPin &&
+        target.id === siteLocationPin.id)
+    ) {
+      if (siteMoveSnapshotRef.current) {
+        applySiteLocationMove(siteLocationPin?.position ?? artwork.projectPoint, true);
+      }
+      siteMoveSnapshotRef.current = null;
+    } else if (
+      target?.kind === 'waypoint' &&
       dragMovedRef.current &&
       dragRoutesSnapshotRef.current
     ) {
@@ -644,6 +837,50 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     const checked = await validateAndMeasureArtworkBlob(file, file.name);
     if (!checked.ok) {
       setFeedback({ kind: 'error', text: checked.error });
+      return;
+    }
+
+    if (isServerMode) {
+      setServerSaving(true);
+      try {
+        const dataBase64 = await fileToBase64(checked.blob);
+        const upRes = await AdminCmsApi.uploadMedia({
+          name: file.name,
+          mimeType: checked.mimeType,
+          dataBase64,
+          folder: 'maps',
+          alt: `${artwork.projectLabel} connectivity map`,
+          width: checked.width,
+          height: checked.height,
+          isPrivate: false,
+        });
+        if (!upRes.ok) {
+          setFeedback({ kind: 'error', text: upRes.error });
+          return;
+        }
+        const nextArt: ConnectivityArtwork = {
+          ...artwork,
+          name: file.name,
+          mimeType: checked.mimeType,
+          width: checked.width,
+          height: checked.height,
+          fileSizeBytes: upRes.item.sizeBytes,
+          storageBucket: upRes.item.storageBucket,
+          storagePath: upRes.item.storagePath,
+          publicUrl: upRes.item.publicUrl,
+          imageUrl: upRes.item.publicUrl,
+          isDemoData: false,
+          updatedAt: new Date().toISOString(),
+        };
+        setArtwork(nextArt);
+        setDirty((d) => ({ ...d, artwork: true }));
+        setFeedback({
+          kind: 'success',
+          text: `Uploaded "${file.name}" (${checked.width}×${checked.height} px) to shared Storage. Click Save All Draft to attach it to this project.`,
+        });
+      } finally {
+        setServerSaving(false);
+      }
       return;
     }
 
@@ -678,11 +915,18 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   const handleUseDemoMap = async () => {
     const demoArt: ConnectivityArtwork = {
       ...defaultDocument.artwork,
-      projectLabel: artwork.projectLabel,
-      projectPoint: artwork.projectPoint,
+      projectLabel: siteLocationPin?.name ?? artwork.projectLabel,
+      siteLocationId: siteLocationPin?.id ?? artwork.siteLocationId,
+      projectPoint: siteLocationPin?.position ?? artwork.projectPoint,
       showRegionalInset: artwork.showRegionalInset,
       updatedAt: new Date().toISOString(),
     };
+    if (isServerMode) {
+      setArtwork({ ...demoArt, imageUrl: undefined, publicUrl: undefined, storageBucket: undefined, storagePath: undefined });
+      setDirty((d) => ({ ...d, artwork: true }));
+      setFeedback({ kind: 'success', text: 'Reverted draft artwork to demo schematic SVG. Click Save All Draft to persist.' });
+      return;
+    }
     const res = await clearArtworkBlobAndSaveMeta(projectId, demoArt);
     if (!res.ok) {
       setFeedback({ kind: 'error', text: res.error });
@@ -696,14 +940,17 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
   };
 
   const handleAddRoute = () => {
+    const sitePt = siteLocationPin?.position ?? artwork.projectPoint;
+    const siteId = siteLocationPin?.id ?? artwork.siteLocationId;
     const newRoute: ConnectivityRoute = {
       id: `rt-${Date.now().toString(36)}`,
       projectId,
       name: `Route ${routes.length + 1}`,
+      originSiteLocationId: siteId,
       smoothing: 'balanced',
       smoothingScale: 1,
       colorToken: 'copper',
-      waypoints: [artwork.projectPoint],
+      waypoints: [sitePt],
       isDemoData: true,
       updatedAt: new Date().toISOString(),
     };
@@ -713,7 +960,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     setDrawMode('append');
     setFeedback({
       kind: 'success',
-      text: `Created "${newRoute.name}". Click on the map to add waypoints, then assign an Associated Destination.`,
+      text: `Created "${newRoute.name}" anchored at Project Site Location (${sitePt.x.toFixed(3)}, ${sitePt.y.toFixed(3)}). Click along your road to add waypoints.`,
     });
   };
 
@@ -721,7 +968,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     const target = routes.find((r) => r.id === routeId);
     if (!target) return;
     const remaining = routes.filter((r) => r.id !== routeId);
-    const affectedDests = destinations.filter((d) => d.routeId === routeId).length;
+    const affectedDests = externalDestinations.filter((d) => d.routeId === routeId).length;
     commitRoutes(remaining);
     if (affectedDests > 0) {
       setDestinations((prev) =>
@@ -736,8 +983,8 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     setFeedback({
       kind: 'success',
       text: affectedDests
-        ? `Deleted "${target.name}" and cleared ${affectedDests} destination link${affectedDests === 1 ? '' : 's'}. Click Save All Local to persist.`
-        : `Deleted "${target.name}". Click Save All Local to persist.`,
+        ? `Deleted "${target.name}" and cleared ${affectedDests} destination link${affectedDests === 1 ? '' : 's'}. Save to persist.`
+        : `Deleted "${target.name}". Save to persist.`,
     });
   };
 
@@ -747,26 +994,36 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     const newDest: ConnectivityDestination = {
       id: `dest-${Date.now().toString(36)}`,
       projectId,
+      pinType: 'destination',
       name: route.name,
       category: 'connectivity',
       icon: 'map-pin',
       position: endPoint,
       routeId: route.id,
       distanceVerified: false,
-      description: 'Enter verified distance and travel time manually.',
+      description: 'Enter verified distance and travel time from the Project Site Location.',
       isDemoData: true,
       updatedAt: now,
     };
     setDestinations((prev) => [...prev, newDest]);
     setRoutes((prev) =>
-      prev.map((r) => (r.id === route.id ? { ...r, destinationId: newDest.id, updatedAt: now } : r)),
+      prev.map((r) =>
+        r.id === route.id
+          ? {
+              ...r,
+              destinationId: newDest.id,
+              originSiteLocationId: r.originSiteLocationId || siteLocationPin?.id || artwork.siteLocationId,
+              updatedAt: now,
+            }
+          : r,
+      ),
     );
     setDirty((d) => ({ ...d, destinations: true, routes: true }));
     setSelectedDestId(newDest.id);
     setTab('destinations');
     setFeedback({
       kind: 'success',
-      text: `Created destination "${newDest.name}" linked to route (${route.waypoints.length} pts). Enter distance/time and click Save All Local.`,
+      text: `Created external destination "${newDest.name}" linked to route (${route.waypoints.length} pts). Enter distance/time and save.`,
     });
   };
 
@@ -890,12 +1147,77 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     }
 
     const importedArt = res.doc.artwork;
-    const normalizedImportedArt: ConnectivityArtwork = {
-      ...importedArt,
-      projectId,
-    };
-    const normalizedDestinations = res.doc.destinations.map((d) => ({ ...d, projectId }));
-    const normalizedRoutes = res.doc.routes.map((r) => ({ ...r, projectId }));
+    const normalizedDoc = ensureProjectSiteLocation({
+      version: res.doc.version,
+      artwork: { ...importedArt, projectId },
+      destinations: res.doc.destinations.map((d) => ({ ...d, projectId })),
+      routes: res.doc.routes.map((r) => ({ ...r, projectId })),
+    });
+    const normalizedImportedArt = normalizedDoc.artwork;
+    const normalizedDestinations = normalizedDoc.destinations;
+    const normalizedRoutes = normalizedDoc.routes;
+
+    if (isServerMode) {
+      let nextArt = normalizedImportedArt;
+      if (importedArt.imageUrl && importedArt.imageUrl.startsWith('data:image/')) {
+        try {
+          const decodedBlob = (await dataUrlToBlob(importedArt.imageUrl)).blob;
+          const checked = await validateAndMeasureArtworkBlob(decodedBlob, importedArt.name);
+          if (!checked.ok) {
+            setFeedback({ kind: 'error', text: `Embedded artwork invalid: ${checked.error}` });
+            return;
+          }
+          setServerSaving(true);
+          const dataBase64 = await fileToBase64(checked.blob);
+          const upRes = await AdminCmsApi.uploadMedia({
+            name: importedArt.name || 'map-artwork',
+            mimeType: checked.mimeType,
+            dataBase64,
+            folder: 'maps',
+            alt: `${normalizedImportedArt.projectLabel} connectivity map`,
+            width: checked.width,
+            height: checked.height,
+            isPrivate: false,
+          });
+          setServerSaving(false);
+          if (!upRes.ok) {
+            setFeedback({ kind: 'error', text: upRes.error });
+            return;
+          }
+          nextArt = {
+            ...nextArt,
+            mimeType: checked.mimeType,
+            width: checked.width,
+            height: checked.height,
+            fileSizeBytes: upRes.item.sizeBytes,
+            storageBucket: upRes.item.storageBucket,
+            storagePath: upRes.item.storagePath,
+            publicUrl: upRes.item.publicUrl,
+            imageUrl: upRes.item.publicUrl,
+            isDemoData: false,
+          };
+        } catch (err) {
+          setServerSaving(false);
+          setFeedback({
+            kind: 'error',
+            text: err instanceof Error ? err.message : 'Invalid embedded artwork inside JSON.',
+          });
+          return;
+        }
+      }
+      setArtwork(nextArt);
+      setDestinations(normalizedDestinations);
+      setRoutes(normalizedRoutes);
+      setDirty({ artwork: true, destinations: true, routes: true });
+      setSelectedDestId(normalizedDestinations[0]?.id ?? null);
+      setSelectedRouteId(normalizedRoutes[0]?.id ?? null);
+      setSelectedWpIndex(null);
+      setFeedback({
+        kind: 'success',
+        text: `Imported ${normalizedRoutes.length} routes and ${getExternalDestinations(normalizedDestinations, nextArt.siteLocationId).length} external destinations (+ primary site pin). Click "Save Map Draft" to persist to shared database.`,
+      });
+      return;
+    }
 
     if (importedArt.imageUrl && importedArt.imageUrl.startsWith('data:image/')) {
       let decodedBlob: Blob;
@@ -949,7 +1271,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
       setSelectedWpIndex(null);
       setFeedback({
         kind: 'success',
-        text: `Imported ${normalizedRoutes.length} routes, ${normalizedDestinations.length} destinations, and artwork (${checked.width}×${checked.height} px, ${formatBytes(checked.blob.size)}) into IndexedDB.`,
+        text: `Imported ${normalizedRoutes.length} routes, ${getExternalDestinations(normalizedDestinations, normalizedImportedArt.siteLocationId).length} external destinations, and artwork (${checked.width}×${checked.height} px, ${formatBytes(checked.blob.size)}) into IndexedDB.`,
       });
       return;
     }
@@ -984,11 +1306,38 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     setSelectedWpIndex(null);
     setFeedback({
       kind: 'success',
-      text: `Imported ${normalizedRoutes.length} routes and ${normalizedDestinations.length} destinations locally (demo map).`,
+      text: `Imported ${normalizedRoutes.length} routes and ${getExternalDestinations(normalizedDestinations, normalizedImportedArt.siteLocationId).length} external destinations locally (demo map).`,
     });
   };
 
   const handleSaveAll = async () => {
+    if (isServerMode) {
+      setServerSaving(true);
+      try {
+        const res = await AdminCmsApi.saveConnectivity(projectId, currentDoc);
+        if (!res.ok) {
+          setFeedback({ kind: 'error', text: res.error });
+          return;
+        }
+        const normalized = ensureProjectSiteLocation(res.document);
+        setArtwork(normalized.artwork);
+        setDestinations(normalized.destinations);
+        setRoutes(normalized.routes);
+        setDirty({ artwork: false, destinations: false, routes: false });
+        onSaved?.(normalized);
+        setFeedback({
+          kind: 'success',
+          text:
+            res.flaggedRouteCount > 0
+              ? `Saved draft to shared database (${routes.length} routes, ${externalDestinations.length} destinations). ${res.flaggedRouteCount} route(s) still flagged for origin review before publishing live.`
+              : `Saved draft to shared database (${routes.length} routes, ${externalDestinations.length} external destinations + primary site pin). Click "Publish Live" to update public visitors.`,
+        });
+      } finally {
+        setServerSaving(false);
+      }
+      return;
+    }
+
     const res = await saveStudioDocumentConsistent(
       currentDoc,
       artworkBlobRef.current
@@ -1008,13 +1357,17 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     setDirty({ artwork: false, destinations: false, routes: false });
     setFeedback({
       kind: 'success',
-      text: `Saved ${routes.length} routes, ${destinations.length} destinations, and artwork metadata to this browser (localStorage + IndexedDB). Note: local saves do not publish to other devices/visitors.`,
+      text: `Saved ${routes.length} routes, ${externalDestinations.length} external destinations, and artwork metadata to this browser (localStorage + IndexedDB). Note: local saves do not publish to other devices/visitors.`,
     });
   };
 
   const handleSaveDestinations = () => {
+    if (isServerMode) {
+      void handleSaveAll();
+      return;
+    }
     if (dirty.routes) {
-      const res = saveDestinationsLocal(projectId, destinations);
+      const res = saveDestinationsLocal(projectId, sortedDestinations);
       if (!res.ok) {
         setFeedback({ kind: 'error', text: res.error ?? 'Save failed.' });
         return;
@@ -1027,11 +1380,11 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
       setDirty((d) => ({ ...d, destinations: false, routes: false }));
       setFeedback({
         kind: 'success',
-        text: `Saved ${destinations.length} destinations and ${routes.length} routes together in this browser to keep links in sync.`,
+        text: `Saved primary site pin, ${externalDestinations.length} external destinations, and ${routes.length} routes together in this browser.`,
       });
       return;
     }
-    const res = saveDestinationsLocal(projectId, destinations);
+    const res = saveDestinationsLocal(projectId, sortedDestinations);
     if (!res.ok) {
       setFeedback({ kind: 'error', text: res.error ?? 'Save failed.' });
       return;
@@ -1039,18 +1392,22 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     setDirty((d) => ({ ...d, destinations: false }));
     setFeedback({
       kind: 'success',
-      text: `Saved ${destinations.length} destinations locally in this browser.`,
+      text: `Saved primary site pin and ${externalDestinations.length} external destinations locally in this browser.`,
     });
   };
 
   const handleSaveRoutes = () => {
+    if (isServerMode) {
+      void handleSaveAll();
+      return;
+    }
     const res = saveRoutesLocal(projectId, routes);
     if (!res.ok) {
       setFeedback({ kind: 'error', text: res.error ?? 'Save failed.' });
       return;
     }
     if (dirty.destinations) {
-      const dRes = saveDestinationsLocal(projectId, destinations);
+      const dRes = saveDestinationsLocal(projectId, sortedDestinations);
       if (!dRes.ok) {
         setFeedback({ kind: 'error', text: dRes.error ?? 'Destination links save failed.' });
         return;
@@ -1058,7 +1415,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
       setDirty((d) => ({ ...d, routes: false, destinations: false }));
       setFeedback({
         kind: 'success',
-        text: `Saved ${routes.length} routes and ${destinations.length} destination links together in this browser.`,
+        text: `Saved ${routes.length} routes and ${externalDestinations.length} destination links together in this browser.`,
       });
       return;
     }
@@ -1073,16 +1430,22 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
     await clearStudioDocumentAll(projectId);
     artworkBlobRef.current = null;
     replaceActiveObjectUrl(null);
-    setArtwork(defaultDocument.artwork);
-    setDestinations(defaultDocument.destinations);
-    setRoutes(defaultDocument.routes);
+    const normalized = ensureProjectSiteLocation(defaultDocument);
+    setArtwork(normalized.artwork);
+    setDestinations(normalized.destinations);
+    setRoutes(normalized.routes);
     setPastRoutes([]);
     setFutureRoutes([]);
-    setDirty({ artwork: false, destinations: false, routes: false });
-    setSelectedDestId(defaultDocument.destinations[0]?.id ?? null);
-    setSelectedRouteId(defaultDocument.routes[0]?.id ?? null);
+    setDirty({ artwork: isServerMode, destinations: isServerMode, routes: isServerMode });
+    setSelectedDestId(normalized.destinations[0]?.id ?? null);
+    setSelectedRouteId(normalized.routes[0]?.id ?? null);
     setSelectedWpIndex(null);
-    setFeedback({ kind: 'success', text: 'Reset Studio to labelled demo defaults and cleared IndexedDB artwork.' });
+    setFeedback({
+      kind: 'success',
+      text: isServerMode
+        ? 'Loaded default demo layout into editor. Click Save All Draft to persist to the shared database.'
+        : 'Reset Studio to labelled demo defaults and cleared IndexedDB artwork.',
+    });
   };
 
   const inputClass =
@@ -1158,9 +1521,19 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Export JSON</span>
           </Button>
-          <Button variant="primary" size="sm" onClick={handleSaveAll}>
+          <Button variant="primary" size="sm" disabled={serverSaving || !serverLoaded} onClick={() => void handleSaveAll()}>
             <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{hasUnsavedChanges ? 'Save All Local *' : 'Save All Local'}</span>
+            <span>
+              {serverSaving
+                ? 'Saving Draft…'
+                : isServerMode
+                  ? hasUnsavedChanges
+                    ? 'Save Map Draft *'
+                    : 'Save Map Draft'
+                  : hasUnsavedChanges
+                    ? 'Save All Local *'
+                    : 'Save All Local'}
+            </span>
           </Button>
           <Button variant="ghost" size="sm" onClick={handleResetDemo}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1168,6 +1541,82 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
           </Button>
         </div>
       </Surface>
+
+      {/* Ambiguous legacy site selection prompt */}
+      {artwork.needsSiteSelection ? (
+        <div
+          role="alert"
+          className="rounded-sm border border-[#8C5C1C]/50 bg-[#F4ECDD] px-4 py-3 text-xs text-[#5C301E]"
+        >
+          <p className="font-semibold">Select the Primary Project Site Location pin</p>
+          <p className="mt-1">
+            Existing map data did not unambiguously identify the primary project site marker. Choose
+            it explicitly below instead of guessing:
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {destinations.map((d) => (
+              <Button
+                key={d.id}
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  const updated = ensureProjectSiteLocation({
+                    ...currentDoc,
+                    artwork: { ...artwork, siteLocationId: d.id, needsSiteSelection: false },
+                  });
+                  setArtwork(updated.artwork);
+                  setDestinations(updated.destinations);
+                  setRoutes(updated.routes);
+                  setDirty({ artwork: true, destinations: true, routes: true });
+                }}
+              >
+                Set &ldquo;{d.name}&rdquo; as Site Location
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      {/* Site Location Move Drift Review Banner (never silently alters custom route geometry) */}
+      {flaggedOriginRoutes.length > 0 ? (
+        <div
+          role="alert"
+          className="flex flex-col gap-3 rounded-sm border border-[#C47958]/50 bg-[#F8EFEA] px-4 py-3 text-xs text-[#5C301E] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-2">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B35D3B]" aria-hidden="true" />
+            <div>
+              <strong>
+                {flaggedOriginRoutes.length} route{flaggedOriginRoutes.length === 1 ? '' : 's'} start
+                away from the updated Project Site Location:
+              </strong>{' '}
+              {flaggedOriginRoutes.map((r) => r.name).join(', ')}. Custom waypoints were preserved
+              without modification.
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2 shrink-0">
+            <Button variant="secondary" size="sm" onClick={handleKeepDriftedRoutes}>
+              Keep Custom Paths
+            </Button>
+            <Button variant="primary" size="sm" onClick={() => setConfirmSnapSiteModal(true)}>
+              Snap Starts to New Site…
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {recoverableRoutes.length > 0 && flaggedOriginRoutes.length === 0 ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-border bg-surface-muted px-4 py-2 text-xs text-ink-secondary">
+          <span>
+            {recoverableRoutes.length} route(s) retain previous waypoint backups from a prior site
+            adjustment.
+          </span>
+          <Button variant="ghost" size="sm" onClick={handleRestorePreviousRouteGeometry}>
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Restore Previous Geometry</span>
+          </Button>
+        </div>
+      ) : null}
 
       {routeLinkAudit.unlinkedLandmarks.length > 0 ? (
         <div
@@ -1178,7 +1627,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#B35D3B]" aria-hidden="true" />
             <span>
               <strong>
-                {routeLinkAudit.unlinkedLandmarks.length} destination
+                {routeLinkAudit.unlinkedLandmarks.length} external destination
                 {routeLinkAudit.unlinkedLandmarks.length === 1 ? '' : 's'} without a linked custom
                 route:
               </strong>{' '}
@@ -1195,6 +1644,39 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
               </span>
             </Button>
           ) : null}
+        </div>
+      ) : null}
+
+      {confirmSnapSiteModal ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-surface-deep/75 p-4 backdrop-blur-xs"
+          onClick={() => setConfirmSnapSiteModal(false)}
+        >
+          <Surface
+            variant="elevated"
+            className="w-full max-w-md space-y-4 p-6"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 className="font-display text-2xl font-medium text-ink">
+              Update route starting anchors?
+            </h3>
+            <p className="text-xs leading-relaxed text-ink-secondary">
+              This moves ONLY waypoint #1 on {flaggedOriginRoutes.length} flagged route(s) to the
+              updated Project Site Location coordinates. All intermediate bends, custom waypoints,
+              curve modes, and a full backup snapshot (`previousWaypoints`) will be preserved so you
+              can recover the previous path anytime.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setConfirmSnapSiteModal(false)}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" onClick={handleConfirmSnapAllRoutes}>
+                Confirm &amp; Preserve Backup
+              </Button>
+            </div>
+          </Surface>
         </div>
       ) : null}
 
@@ -1223,9 +1705,13 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="accent">Live Public Viewer Preview</Badge>
               {hasUnsavedChanges ? (
-                <Badge tone="neutral">Unsaved local changes — click Save All Local</Badge>
+                <Badge tone="neutral">
+                  {isServerMode ? 'Unsaved draft edits — click Save Map Draft' : 'Unsaved local changes — click Save All Local'}
+                </Badge>
               ) : (
-                <Badge tone="neutral">Local browser data only</Badge>
+                <Badge tone="neutral">
+                  {isServerMode ? 'Shared DB Draft Preview (publish live to update visitors)' : 'Local browser data only'}
+                </Badge>
               )}
             </div>
             <Button variant="secondary" size="sm" onClick={() => setReplayKey((k) => k + 1)}>
@@ -1261,7 +1747,15 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
               <Badge tone="neutral">
                 {artworkHydrating
                   ? 'Loading artwork…'
-                  : `${artwork.width}×${artwork.height} · ${artwork.isDemoData ? 'Demo Artwork' : 'IndexedDB Artwork'}`}
+                  : `${artwork.width}×${artwork.height} · ${
+                      artwork.storagePath
+                        ? 'Shared Storage Artwork'
+                        : artwork.isDemoData
+                          ? 'Demo Artwork'
+                          : isServerMode
+                            ? 'Shared Map'
+                            : 'IndexedDB Artwork'
+                    }`}
               </Badge>
             </div>
 
@@ -1401,8 +1895,8 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                     })
                   : null}
 
-                {/* Destination markers */}
-                {destinations.map((dest) => {
+                {/* External destination markers (site_location renders exclusively as the prominent primary anchor below) */}
+                {externalDestinations.map((dest) => {
                   const meta = LANDMARK_CATEGORY_META[dest.category];
                   const isSel = dest.id === selectedDestId;
                   return (
@@ -1441,19 +1935,29 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                   );
                 })}
 
-                {/* Project Origin Anchor */}
+                {/* Prominent Primary Project Site Location Anchor (draggable in Artwork & Destinations tabs) */}
                 <g
-                  transform={`translate(${artwork.projectPoint.x * artwork.width}, ${artwork.projectPoint.y * artwork.height})`}
+                  transform={`translate(${(siteLocationPin?.position ?? artwork.projectPoint).x * artwork.width}, ${(siteLocationPin?.position ?? artwork.projectPoint).y * artwork.height})`}
                   onPointerDown={(event) => {
-                    if (tab !== 'artwork') return;
+                    if (tab !== 'artwork' && tab !== 'destinations') return;
                     event.stopPropagation();
+                    if (siteLocationPin) setSelectedDestId(siteLocationPin.id);
+                    siteMoveSnapshotRef.current = siteLocationPin?.position ?? artwork.projectPoint;
                     svgRef.current?.setPointerCapture(event.pointerId);
                     dragTargetRef.current = { kind: 'project' };
                   }}
-                  className={tab === 'artwork' ? 'cursor-move' : 'cursor-default'}
+                  className={tab === 'artwork' || tab === 'destinations' ? 'cursor-move' : 'cursor-default'}
                 >
+                  <circle
+                    r="23"
+                    fill="#1A3128"
+                    fillOpacity="0.14"
+                    stroke="#D5B26E"
+                    strokeWidth={isSelectedSitePin ? '2' : '1.4'}
+                    strokeDasharray="3.5 3.5"
+                  />
                   <circle r="18" fill="#1A3128" stroke="#FAF8F4" strokeWidth="3" />
-                  <circle r="5.5" fill="#D5B26E" />
+                  <polygon points="0,-6.5 5.5,0 0,6.5 -5.5,0" fill="#D5B26E" />
                 </g>
               </svg>
             </div>
@@ -1469,8 +1973,10 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                     PNG/JPG up to {formatBytes(ARTWORK_UPLOAD_LIMITS.maxRasterBytes)} or SVG up to{' '}
                     {formatBytes(ARTWORK_UPLOAD_LIMITS.maxSvgBytes)} ({ARTWORK_UPLOAD_LIMITS.minWidth}×
                     {ARTWORK_UPLOAD_LIMITS.minHeight} to {ARTWORK_UPLOAD_LIMITS.maxWidth}×
-                    {ARTWORK_UPLOAD_LIMITS.maxHeight} px). Binary artwork is stored in IndexedDB;
-                    metadata stays in localStorage.
+                    {ARTWORK_UPLOAD_LIMITS.maxHeight} px).{' '}
+                    {isServerMode
+                      ? 'Binary artwork uploads to shared Supabase Storage so live visitors see it on every device.'
+                      : 'Binary artwork is stored in IndexedDB; metadata stays in localStorage.'}
                   </p>
                 </div>
 
@@ -1506,9 +2012,11 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                   <div>Active: {artwork.name}</div>
                   <div>
                     Storage:{' '}
-                    {artwork.artworkBlobKey
-                      ? `IndexedDB Blob${artwork.fileSizeBytes ? ` (${formatBytes(artwork.fileSizeBytes)})` : ''}`
-                      : 'Demo schematic SVG'}
+                    {artwork.storagePath
+                      ? `Supabase Storage${artwork.fileSizeBytes ? ` (${formatBytes(artwork.fileSizeBytes)})` : ''}`
+                      : artwork.artworkBlobKey
+                        ? `IndexedDB Blob${artwork.fileSizeBytes ? ` (${formatBytes(artwork.fileSizeBytes)})` : ''}`
+                        : 'Demo schematic SVG'}
                   </div>
                 </div>
 
@@ -1607,7 +2115,13 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
             {tab === 'destinations' ? (
               <>
                 <div className="flex items-center justify-between border-b border-border pb-3">
-                  <h2 className="font-display text-2xl font-medium text-ink">Destinations</h2>
+                  <div>
+                    <h2 className="font-display text-2xl font-medium text-ink">Destinations</h2>
+                    <p className="font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-muted">
+                      1 Primary Site Anchor · {externalDestinations.length} External{' '}
+                      {externalDestinations.length === 1 ? 'Destination' : 'Destinations'}
+                    </p>
+                  </div>
                   <Button
                     variant={placeDestMode ? 'primary' : 'secondary'}
                     size="sm"
@@ -1618,219 +2132,293 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                   </Button>
                 </div>
 
+                {/* First pin is ALWAYS the explicit Project Site Location anchor */}
                 <select
                   aria-label="Select destination to edit"
                   value={selectedDestId ?? ''}
                   onChange={(e) => setSelectedDestId(e.target.value || null)}
                   className={inputClass}
                 >
-                  {destinations.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.name} ({LANDMARK_CATEGORY_META[d.category].label})
-                    </option>
-                  ))}
+                  {sortedDestinations.map((d) => {
+                    const isPrimary = isSiteLocationPin(d, siteLocationPin?.id ?? artwork.siteLocationId);
+                    return (
+                      <option key={d.id} value={d.id}>
+                        {isPrimary
+                          ? `★ PROJECT SITE LOCATION — ${d.name}`
+                          : `${d.name} (${LANDMARK_CATEGORY_META[d.category].label})`}
+                      </option>
+                    );
+                  })}
                 </select>
 
                 {selectedDestination ? (
                   <div className="space-y-3">
+                    {isSelectedSitePin ? (
+                      <div className="rounded-sm border border-brand/35 bg-[#EEF2ED] p-3 text-xs text-brand">
+                        <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">
+                          Primary Project Site Location (Permanent Anchor)
+                        </p>
+                        <p className="mt-1 leading-relaxed text-ink-secondary">
+                          All external destinations and custom routes reference this pin as their
+                          origin. Excluded from ordinary destination counts &amp; category totals.
+                          Cannot be deleted or duplicated.
+                        </p>
+                      </div>
+                    ) : null}
+
                     <div>
                       <label htmlFor="dest-name" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                        Name
+                        {isSelectedSitePin ? 'Project Site Label' : 'Name'}
                       </label>
                       <input
                         id="dest-name"
                         value={selectedDestination.name}
                         onChange={(e) => {
+                          const nextName = e.target.value;
                           setDestinations((prev) =>
-                            prev.map((d) => (d.id === selectedDestination.id ? { ...d, name: e.target.value } : d)),
+                            prev.map((d) => (d.id === selectedDestination.id ? { ...d, name: nextName } : d)),
                           );
-                          setDirty((d) => ({ ...d, destinations: true }));
+                          if (isSelectedSitePin) {
+                            setArtwork((prev) => ({ ...prev, projectLabel: nextName }));
+                            setDirty((d) => ({ ...d, artwork: true, destinations: true }));
+                          } else {
+                            setDirty((d) => ({ ...d, destinations: true }));
+                          }
                         }}
                         className={inputClass}
                       />
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor="dest-cat" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                          Category
-                        </label>
-                        <select
-                          id="dest-cat"
-                          value={selectedDestination.category}
-                          onChange={(e) => {
-                            setDestinations((prev) =>
-                              prev.map((d) =>
-                                d.id === selectedDestination.id
-                                  ? { ...d, category: e.target.value as LandmarkCategory }
-                                  : d,
-                              ),
-                            );
-                            setDirty((d) => ({ ...d, destinations: true }));
-                          }}
-                          className={inputClass}
-                        >
-                          {LANDMARK_CATEGORY_ORDER.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {LANDMARK_CATEGORY_META[cat].label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label htmlFor="dest-icon" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                          Icon
-                        </label>
-                        <select
-                          id="dest-icon"
-                          value={selectedDestination.icon}
-                          onChange={(e) => {
-                            setDestinations((prev) =>
-                              prev.map((d) =>
-                                d.id === selectedDestination.id
-                                  ? { ...d, icon: e.target.value as LandmarkIconKey }
-                                  : d,
-                              ),
-                            );
-                            setDirty((d) => ({ ...d, destinations: true }));
-                          }}
-                          className={inputClass}
-                        >
-                          {LANDMARK_ICON_OPTIONS.map((opt) => (
-                            <option key={opt.key} value={opt.key}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label htmlFor="dest-km" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                          Distance (km)
-                        </label>
-                        <input
-                          id="dest-km"
-                          type="number"
-                          step={0.1}
-                          min={0}
-                          value={selectedDestination.distanceKm ?? ''}
-                          onChange={(e) => {
-                            setDestinations((prev) =>
-                              prev.map((d) =>
-                                d.id === selectedDestination.id
-                                  ? { ...d, distanceKm: e.target.value === '' ? undefined : Number(e.target.value) }
-                                  : d,
-                              ),
-                            );
-                            setDirty((d) => ({ ...d, destinations: true }));
-                          }}
-                          className={inputClass}
-                        />
-                      </div>
-
-                      <div>
-                        <label htmlFor="dest-min" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                          Time (min)
-                        </label>
-                        <input
-                          id="dest-min"
-                          type="number"
-                          step={1}
-                          min={0}
-                          value={selectedDestination.driveTimeMinutes ?? ''}
-                          onChange={(e) => {
-                            setDestinations((prev) =>
-                              prev.map((d) =>
-                                d.id === selectedDestination.id
-                                  ? { ...d, driveTimeMinutes: e.target.value === '' ? undefined : Number(e.target.value) }
-                                  : d,
-                              ),
-                            );
-                            setDirty((d) => ({ ...d, destinations: true }));
-                          }}
-                          className={inputClass}
-                        />
-                      </div>
-                    </div>
-
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(selectedDestination.distanceVerified)}
-                        onChange={(e) => {
-                          setDestinations((prev) =>
-                            prev.map((d) =>
-                              d.id === selectedDestination.id
-                                ? { ...d, distanceVerified: e.target.checked }
-                                : d,
-                            ),
-                          );
-                          setDirty((d) => ({ ...d, destinations: true }));
-                        }}
-                        className="h-4 w-4 accent-brand"
-                      />
-                      <span>Verified admin-entered distance/time</span>
-                    </label>
-
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label htmlFor="dest-route" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                          Associated Route
-                        </label>
-                        {selectedDestination.routeId && routes.some((r) => r.id === selectedDestination.routeId) ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSelectedRouteId(selectedDestination.routeId!);
-                              setSelectedWpIndex(null);
-                              setTab('routes');
+                    {isSelectedSitePin ? (
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="site-x" className="block font-mono text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                            Site X (0–1)
+                          </label>
+                          <input
+                            id="site-x"
+                            type="number"
+                            step={0.005}
+                            min={0}
+                            max={1}
+                            value={selectedDestination.position.x}
+                            onChange={(e) => {
+                              const nextPt = {
+                                x: roundNormalized(Number(e.target.value) || 0),
+                                y: selectedDestination.position.y,
+                              };
+                              applySiteLocationMove(nextPt, true);
                             }}
-                            className="inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] uppercase tracking-[0.08em] text-brand hover:underline"
-                          >
-                            <span>Edit Route</span>
-                            <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                          </button>
-                        ) : null}
+                            className={`${inputClass} font-mono text-xs`}
+                          />
+                        </div>
+                        <div>
+                          <label htmlFor="site-y" className="block font-mono text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                            Site Y (0–1)
+                          </label>
+                          <input
+                            id="site-y"
+                            type="number"
+                            step={0.005}
+                            min={0}
+                            max={1}
+                            value={selectedDestination.position.y}
+                            onChange={(e) => {
+                              const nextPt = {
+                                x: selectedDestination.position.x,
+                                y: roundNormalized(Number(e.target.value) || 0),
+                              };
+                              applySiteLocationMove(nextPt, true);
+                            }}
+                            className={`${inputClass} font-mono text-xs`}
+                          />
+                        </div>
                       </div>
-                      <select
-                        id="dest-route"
-                        value={
-                          selectedDestination.routeId ??
-                          routes.find((r) => r.destinationId === selectedDestination.id)?.id ??
-                          ''
-                        }
-                        onChange={(e) =>
-                          handleLinkDestinationToRoute(
-                            selectedDestination.id,
-                            e.target.value || undefined,
-                          )
-                        }
-                        className={inputClass}
-                      >
-                        <option value="">None (no custom route linked)</option>
-                        {routes.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.name} ({r.waypoints.length} pts · {r.smoothing})
-                          </option>
-                        ))}
-                      </select>
-                      {(() => {
-                        const liveLm = liveLandmarks.find((l) => l.id === selectedDestination.id);
-                        if (!liveLm || liveLm.routeStatus === 'linked') return null;
-                        return (
-                          <p className="rounded-sm border border-[#C47958]/40 bg-[#F8EFEA] px-2.5 py-1.5 font-mono text-[10px] leading-snug text-[#5C301E]">
-                            {liveLm.routeStatus === 'missing'
-                              ? `Linked route ID "${selectedDestination.routeId}" no longer exists. Select a valid route.`
-                              : liveLm.routeStatus === 'insufficient'
-                                ? 'Linked route has fewer than 2 waypoints. Open Routes to add points.'
-                                : 'No custom route linked. Public map will not draw a fabricated direct line.'}
-                          </p>
-                        );
-                      })()}
-                    </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label htmlFor="dest-cat" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                              Category
+                            </label>
+                            <select
+                              id="dest-cat"
+                              value={selectedDestination.category}
+                              onChange={(e) => {
+                                setDestinations((prev) =>
+                                  prev.map((d) =>
+                                    d.id === selectedDestination.id
+                                      ? { ...d, category: e.target.value as LandmarkCategory }
+                                      : d,
+                                  ),
+                                );
+                                setDirty((d) => ({ ...d, destinations: true }));
+                              }}
+                              className={inputClass}
+                            >
+                              {LANDMARK_CATEGORY_ORDER.map((cat) => (
+                                <option key={cat} value={cat}>
+                                  {LANDMARK_CATEGORY_META[cat].label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div>
+                            <label htmlFor="dest-icon" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                              Icon
+                            </label>
+                            <select
+                              id="dest-icon"
+                              value={selectedDestination.icon}
+                              onChange={(e) => {
+                                setDestinations((prev) =>
+                                  prev.map((d) =>
+                                    d.id === selectedDestination.id
+                                      ? { ...d, icon: e.target.value as LandmarkIconKey }
+                                      : d,
+                                  ),
+                                );
+                                setDirty((d) => ({ ...d, destinations: true }));
+                              }}
+                              className={inputClass}
+                            >
+                              {LANDMARK_ICON_OPTIONS.map((opt) => (
+                                <option key={opt.key} value={opt.key}>
+                                  {opt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <label htmlFor="dest-km" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                              Distance from Site (km)
+                            </label>
+                            <input
+                              id="dest-km"
+                              type="number"
+                              step={0.1}
+                              min={0}
+                              value={selectedDestination.distanceKm ?? ''}
+                              onChange={(e) => {
+                                setDestinations((prev) =>
+                                  prev.map((d) =>
+                                    d.id === selectedDestination.id
+                                      ? { ...d, distanceKm: e.target.value === '' ? undefined : Number(e.target.value) }
+                                      : d,
+                                  ),
+                                );
+                                setDirty((d) => ({ ...d, destinations: true }));
+                              }}
+                              className={inputClass}
+                            />
+                          </div>
+
+                          <div>
+                            <label htmlFor="dest-min" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                              Drive Time from Site (min)
+                            </label>
+                            <input
+                              id="dest-min"
+                              type="number"
+                              step={1}
+                              min={0}
+                              value={selectedDestination.driveTimeMinutes ?? ''}
+                              onChange={(e) => {
+                                setDestinations((prev) =>
+                                  prev.map((d) =>
+                                    d.id === selectedDestination.id
+                                      ? { ...d, driveTimeMinutes: e.target.value === '' ? undefined : Number(e.target.value) }
+                                      : d,
+                                  ),
+                                );
+                                setDirty((d) => ({ ...d, destinations: true }));
+                              }}
+                              className={inputClass}
+                            />
+                          </div>
+                        </div>
+
+                        <label className="flex cursor-pointer items-center gap-2 text-xs text-ink-secondary">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(selectedDestination.distanceVerified)}
+                            onChange={(e) => {
+                              setDestinations((prev) =>
+                                prev.map((d) =>
+                                  d.id === selectedDestination.id
+                                    ? { ...d, distanceVerified: e.target.checked }
+                                    : d,
+                                ),
+                              );
+                              setDirty((d) => ({ ...d, destinations: true }));
+                            }}
+                            className="h-4 w-4 accent-brand"
+                          />
+                          <span>Verified admin-entered distance/time</span>
+                        </label>
+
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <label htmlFor="dest-route" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                              Associated Route (from Site Location)
+                            </label>
+                            {selectedDestination.routeId && routes.some((r) => r.id === selectedDestination.routeId) ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedRouteId(selectedDestination.routeId!);
+                                  setSelectedWpIndex(null);
+                                  setTab('routes');
+                                }}
+                                className="inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] uppercase tracking-[0.08em] text-brand hover:underline"
+                              >
+                                <span>Edit Route</span>
+                                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            ) : null}
+                          </div>
+                          <select
+                            id="dest-route"
+                            value={
+                              selectedDestination.routeId ??
+                              routes.find((r) => r.destinationId === selectedDestination.id)?.id ??
+                              ''
+                            }
+                            onChange={(e) =>
+                              handleLinkDestinationToRoute(
+                                selectedDestination.id,
+                                e.target.value || undefined,
+                              )
+                            }
+                            className={inputClass}
+                          >
+                            <option value="">None (no custom route linked)</option>
+                            {routes.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.name} ({r.waypoints.length} pts · {r.smoothing})
+                              </option>
+                            ))}
+                          </select>
+                          {(() => {
+                            const liveLm = liveLandmarks.find((l) => l.id === selectedDestination.id);
+                            if (!liveLm || liveLm.routeStatus === 'linked') return null;
+                            return (
+                              <p className="rounded-sm border border-[#C47958]/40 bg-[#F8EFEA] px-2.5 py-1.5 font-mono text-[10px] leading-snug text-[#5C301E]">
+                                {liveLm.routeStatus === 'missing'
+                                  ? `Linked route ID "${selectedDestination.routeId}" no longer exists. Select a valid route.`
+                                  : liveLm.routeStatus === 'insufficient'
+                                    ? 'Linked route has fewer than 2 waypoints. Open Routes to add points.'
+                                    : 'No custom route linked. Public map will not draw a fabricated direct line.'}
+                              </p>
+                            );
+                          })()}
+                        </div>
+                      </>
+                    )}
 
                     <div>
                       <label htmlFor="dest-desc" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
@@ -1853,30 +2441,36 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                     </div>
 
                     <div className="flex flex-wrap justify-between gap-2 pt-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-status-sold hover:bg-status-sold-bg"
-                        onClick={() => {
-                          setDestinations((prev) => prev.filter((d) => d.id !== selectedDestination.id));
-                          setRoutes((prev) =>
-                            prev.map((r) =>
-                              r.destinationId === selectedDestination.id
-                                ? { ...r, destinationId: undefined, updatedAt: new Date().toISOString() }
-                                : r,
-                            ),
-                          );
-                          setDirty((d) => ({ ...d, destinations: true, routes: true }));
-                          setSelectedDestId(null);
-                          setFeedback({
-                            kind: 'success',
-                            text: `Deleted "${selectedDestination.name}" and cleared any inverse route link.`,
-                          });
-                        }}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Delete</span>
-                      </Button>
+                      {!isSelectedSitePin ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-status-sold hover:bg-status-sold-bg"
+                          onClick={() => {
+                            setDestinations((prev) => prev.filter((d) => d.id !== selectedDestination.id));
+                            setRoutes((prev) =>
+                              prev.map((r) =>
+                                r.destinationId === selectedDestination.id
+                                  ? { ...r, destinationId: undefined, updatedAt: new Date().toISOString() }
+                                  : r,
+                              ),
+                            );
+                            setDirty((d) => ({ ...d, destinations: true, routes: true }));
+                            setSelectedDestId(siteLocationPin?.id ?? null);
+                            setFeedback({
+                              kind: 'success',
+                              text: `Deleted external destination "${selectedDestination.name}" and cleared any inverse route link.`,
+                            });
+                          }}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Delete</span>
+                        </Button>
+                      ) : (
+                        <span className="inline-flex items-center font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                          Locked Primary Anchor
+                        </span>
+                      )}
 
                       <Button
                         variant="secondary"
@@ -1884,7 +2478,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                         onClick={handleSaveDestinations}
                       >
                         <Save className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Save Destinations</span>
+                        <span>{isServerMode ? 'Save Map Draft' : 'Save Destinations'}</span>
                       </Button>
                     </div>
                   </div>
@@ -1942,9 +2536,25 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                       />
                     </div>
 
-                    {/* Bidirectional Route -> Destination link */}
+                    {/* Origin Anchor + Bidirectional Route -> Destination link */}
                     <div className="space-y-1.5 rounded-sm border border-border bg-surface-muted/45 p-3">
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/70 pb-2 text-[10px]">
+                        <span className="font-mono font-semibold uppercase tracking-[0.08em] text-brand">
+                          Origin: ★ {siteLocationPin?.name ?? artwork.projectLabel}
+                        </span>
+                        {selectedRoute.needsOriginReview ? (
+                          <span className="rounded-xs bg-[#F6E7E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#84342C]">
+                            Needs Origin Review
+                          </span>
+                        ) : (
+                          <span className="font-mono text-[9px] text-ink-muted">
+                            ({(siteLocationPin?.position ?? artwork.projectPoint).x.toFixed(3)},{' '}
+                            {(siteLocationPin?.position ?? artwork.projectPoint).y.toFixed(3)})
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 pt-0.5">
                         <label
                           htmlFor="rt-dest"
                           className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink"
@@ -1978,7 +2588,7 @@ export function ConnectivityStudioEditor({ defaultDocument }: ConnectivityStudio
                         className={inputClass}
                       >
                         <option value="">None (hidden on public map until linked)</option>
-                        {destinations.map((d) => (
+                        {externalDestinations.map((d) => (
                           <option key={d.id} value={d.id}>
                             {d.name} ({LANDMARK_CATEGORY_META[d.category].label})
                           </option>
