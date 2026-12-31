@@ -185,6 +185,42 @@ export async function storageCreateSignedUrl(cfg, bucket, storagePath, expiresIn
   return signedPath;
 }
 
+/**
+ * Generates a short-lived Supabase Storage signed upload URL so browsers can PUT
+ * large images/PDFs directly to Storage without hitting Netlify's 6 MB body limit.
+ */
+export async function storageCreateSignedUploadUrl(cfg, bucket, storagePath, upsert = true) {
+  const cleanPath = String(storagePath).replace(/^\/+/, '');
+  const encodedPath = cleanPath.split('/').map(encodeURIComponent).join('/');
+  const url = `${cfg.url}/storage/v1/object/upload/sign/${encodeURIComponent(bucket)}/${encodedPath}`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: authHeaders(cfg, {
+      'Content-Type': 'application/json',
+      ...(upsert ? { 'x-upsert': 'true' } : {}),
+    }),
+    body: JSON.stringify({}),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.url) {
+    const err = new Error(
+      data?.message || data?.error || `Signed upload URL failed (HTTP ${res.status})`,
+    );
+    err.status = res.status;
+    throw err;
+  }
+  const signedUrl = data.url.startsWith('http')
+    ? data.url
+    : `${cfg.url}/storage/v1${data.url.startsWith('/') ? '' : '/'}${data.url}`;
+  return {
+    signedUrl,
+    token: typeof data.token === 'string' ? data.token : null,
+    path: cleanPath,
+    bucket,
+    publicUrl: bucket === PUBLIC_MEDIA_BUCKET ? buildPublicStorageUrl(cfg, bucket, cleanPath) : null,
+  };
+}
+
 export async function recordAuditEvent(cfg, { entityType, entityId, action, actor, metadata = {} }) {
   try {
     await restRequest(cfg, 'audit_events', {

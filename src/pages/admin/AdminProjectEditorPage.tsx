@@ -76,6 +76,7 @@ export function AdminProjectEditorPage() {
     flaggedRoutes: readonly { readonly id: string; readonly name: string }[];
   } | null>(null);
   const [tab, setTab] = useState<EditorTab>('general');
+  const [connectivityDirty, setConnectivityDirty] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [pickerTarget, setPickerTarget] = useState<
     | null
@@ -154,6 +155,14 @@ export function AdminProjectEditorPage() {
   };
 
   const handlePublishLive = async (acknowledgeOriginDrift = false) => {
+    if (connectivityDirty) {
+      setTab('connectivity');
+      setFeedback({
+        kind: 'error',
+        text: 'You have unsaved Connectivity Map edits. Click "Save Map Draft" inside the Connectivity Map tab before publishing live.',
+      });
+      return;
+    }
     // Save latest project draft edits first so Publish Live atomically snapshots everything.
     const savedOk = await handleSaveDraft();
     if (!savedOk) return;
@@ -386,6 +395,13 @@ export function AdminProjectEditorPage() {
           >
             <Icon className="h-3.5 w-3.5" />
             <span>{label}</span>
+            {id === 'connectivity' && connectivityDirty ? (
+              <span
+                className="h-2 w-2 rounded-full bg-status-reserved"
+                title="Unsaved Connectivity Map changes"
+                aria-label="Unsaved changes"
+              />
+            ) : null}
           </button>
         ))}
       </div>
@@ -749,6 +765,35 @@ export function AdminProjectEditorPage() {
             </div>
           </div>
 
+          <div className="flex flex-col gap-4 rounded-sm border border-border-strong bg-surface p-4 sm:flex-row sm:items-center">
+            <div className="aspect-[16/9] w-full shrink-0 overflow-hidden rounded-xs border border-border bg-surface-muted sm:w-56">
+              {project.heroMedia?.url ? (
+                <img
+                  src={project.heroMedia.url}
+                  alt={project.heroMedia.alt || `${project.name} hero`}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <div className="flex h-full items-center justify-center font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted">
+                  No hero image set
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-accent">
+                Primary Hero Image
+              </p>
+              <p className="truncate text-sm font-medium text-ink">
+                {project.heroMedia?.alt || 'Select an image from the shared Media Library'}
+              </p>
+              {project.heroMedia?.width && project.heroMedia?.height ? (
+                <p className="font-mono text-[10px] text-ink-muted">
+                  {project.heroMedia.width} × {project.heroMedia.height} px
+                </p>
+              ) : null}
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {project.gallery.map((slide, idx) => (
               <div key={slide.id} className="overflow-hidden rounded-sm border border-border-strong bg-surface">
@@ -894,6 +939,19 @@ export function AdminProjectEditorPage() {
                   placeholder="CTA label (e.g. Book a Site Visit)"
                   onChange={(e) => group.onUpdateCopy({ ctaLabel: e.target.value })}
                   className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs"
+                />
+                <input
+                  value={group.copy?.ctaHref ?? ''}
+                  placeholder="CTA anchor or URL (e.g. #enquire)"
+                  onChange={(e) => group.onUpdateCopy({ ctaHref: e.target.value })}
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs sm:col-span-2"
+                />
+                <textarea
+                  rows={2}
+                  value={group.copy?.description ?? ''}
+                  placeholder="Editorial section description shown in the fixed left column..."
+                  onChange={(e) => group.onUpdateCopy({ description: e.target.value })}
+                  className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs sm:col-span-2"
                 />
               </div>
 
@@ -1164,6 +1222,11 @@ export function AdminProjectEditorPage() {
             key={project.id}
             defaultDocument={connectivityDefaultDoc}
             persistenceMode="server"
+            onDirtyChange={setConnectivityDirty}
+            onSaved={() => {
+              setConnectivityDirty(false);
+              setProject((p) => (p && p.published ? { ...p, hasUnpublishedChanges: true } : p));
+            }}
           />
         </div>
       ) : null}
@@ -1270,14 +1333,22 @@ export function AdminProjectEditorPage() {
                   <select
                     value={doc.accessMode}
                     aria-label="Document access mode"
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      const nextMode = e.target.value as DocumentAccessMode;
                       setProject({
                         ...project,
                         documents: (project.documents ?? []).map((d, i) =>
-                          i === idx ? { ...d, accessMode: e.target.value as DocumentAccessMode } : d,
+                          i === idx
+                            ? {
+                                ...d,
+                                accessMode: nextMode,
+                                isPrivate: nextMode !== 'free',
+                                publicUrl: nextMode === 'free' ? d.publicUrl : undefined,
+                              }
+                            : d,
                         ),
-                      })
-                    }
+                      });
+                    }}
                     className="rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
                   >
                     <option value="free">Free Download</option>
@@ -1298,11 +1369,43 @@ export function AdminProjectEditorPage() {
                   </Button>
                 </div>
 
+                <input
+                  value={doc.description ?? ''}
+                  aria-label="Document description"
+                  placeholder="Optional description shown in the public Documents section..."
+                  onChange={(e) =>
+                    setProject({
+                      ...project,
+                      documents: (project.documents ?? []).map((d, i) =>
+                        i === idx ? { ...d, description: e.target.value } : d,
+                      ),
+                    })
+                  }
+                  className="block w-full rounded-sm border border-border bg-canvas px-3 py-1.5 text-xs text-ink"
+                />
+
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
-                  <span className="font-mono text-[10.5px]">
-                    {doc.fileName ? `File: ${doc.fileName}` : 'No binary attached (demo receipt)'}
-                    {doc.fileSizeBytes ? ` · ${formatBytes(doc.fileSizeBytes)}` : ''}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge
+                      tone={
+                        !doc.storagePath
+                          ? 'neutral'
+                          : doc.accessMode === 'free' && !doc.isPrivate
+                            ? 'available'
+                            : 'accent'
+                      }
+                    >
+                      {!doc.storagePath
+                        ? 'Unattached Demo Placeholder'
+                        : doc.accessMode === 'free' && !doc.isPrivate
+                          ? 'Public Storage'
+                          : 'Private Bucket'}
+                    </Badge>
+                    <span className="font-mono text-[10.5px]">
+                      {doc.fileName ? `File: ${doc.fileName}` : 'No binary attached (demo receipt)'}
+                      {doc.fileSizeBytes ? ` · ${formatBytes(doc.fileSizeBytes)}` : ''}
+                    </span>
+                  </div>
                   <Button
                     variant="secondary"
                     size="sm"

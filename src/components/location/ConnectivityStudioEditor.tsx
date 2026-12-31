@@ -68,7 +68,7 @@ import {
   validateAndMeasureArtworkBlob,
   validateStudioImport,
 } from '@/lib/connectivity';
-import { AdminCmsApi, fileToBase64 } from '@/lib/api/cmsClient';
+import { AdminCmsApi } from '@/lib/api/cmsClient';
 import type {
   ConnectivityArtwork,
   ConnectivityDestination,
@@ -159,6 +159,7 @@ export interface ConnectivityStudioEditorProps {
   /** 'server' persists drafts directly to Supabase via Netlify Functions; 'local' uses IndexedDB/localStorage (dev standalone). */
   readonly persistenceMode?: 'local' | 'server';
   readonly onSaved?: (doc: ConnectivityStudioDocument) => void;
+  readonly onDirtyChange?: (dirty: boolean) => void;
 }
 
 const SMOOTHING_OPTIONS: readonly { readonly value: RouteSmoothingMode; readonly label: string }[] = [
@@ -260,6 +261,7 @@ export function ConnectivityStudioEditor({
   defaultDocument,
   persistenceMode = 'local',
   onSaved,
+  onDirtyChange,
 }: ConnectivityStudioEditorProps) {
   const reducedMotion = useReducedMotion();
   const isServerMode = persistenceMode === 'server';
@@ -303,6 +305,10 @@ export function ConnectivityStudioEditor({
     destinations: false,
     routes: false,
   });
+
+  useEffect(() => {
+    onDirtyChange?.(dirty.artwork || dirty.destinations || dirty.routes);
+  }, [dirty.artwork, dirty.destinations, dirty.routes, onDirtyChange]);
 
   // Route-scoped Undo / Redo stacks
   const [pastRoutes, setPastRoutes] = useState<Array<readonly ConnectivityRoute[]>>([]);
@@ -843,11 +849,9 @@ export function ConnectivityStudioEditor({
     if (isServerMode) {
       setServerSaving(true);
       try {
-        const dataBase64 = await fileToBase64(checked.blob);
-        const upRes = await AdminCmsApi.uploadMedia({
+        const upRes = await AdminCmsApi.uploadMediaFile(checked.blob, {
           name: file.name,
           mimeType: checked.mimeType,
-          dataBase64,
           folder: 'maps',
           alt: `${artwork.projectLabel} connectivity map`,
           width: checked.width,
@@ -1082,18 +1086,39 @@ export function ConnectivityStudioEditor({
         exportBlob = await getArtworkBlob(artwork.artworkBlobKey);
       }
 
+      const remoteStorageUrl =
+        artwork.publicUrl && !artwork.publicUrl.startsWith('blob:')
+          ? artwork.publicUrl
+          : artwork.imageUrl &&
+              /^https?:\/\//.test(artwork.imageUrl)
+            ? artwork.imageUrl
+            : undefined;
+
+      const sortedForExport = sortDestinationsWithSiteFirst(destinations, artwork.siteLocationId);
+      const syncedMeta: ConnectivityArtwork = {
+        ...sanitizedMeta,
+        projectLabel: siteLocationPin?.name ?? sanitizedMeta.projectLabel,
+        siteLocationId: siteLocationPin?.id ?? sanitizedMeta.siteLocationId,
+        projectPoint: siteLocationPin?.position ?? sanitizedMeta.projectPoint,
+        ...(remoteStorageUrl ? { publicUrl: remoteStorageUrl } : {}),
+        ...(artwork.storageBucket ? { storageBucket: artwork.storageBucket } : {}),
+        ...(artwork.storagePath ? { storagePath: artwork.storagePath } : {}),
+      };
+
       const exportedArtwork: ConnectivityArtwork = exportBlob
         ? {
-            ...sanitizedMeta,
+            ...syncedMeta,
             imageUrl: await blobToDataUrl(exportBlob),
             fileSizeBytes: exportBlob.size,
           }
-        : sanitizedMeta;
+        : syncedMeta.publicUrl
+          ? { ...syncedMeta, imageUrl: syncedMeta.publicUrl }
+          : syncedMeta;
 
       const payload: ConnectivityStudioDocument = {
-        version: 1,
+        version: 2,
         artwork: exportedArtwork,
-        destinations,
+        destinations: sortedForExport,
         routes,
       };
 
@@ -1108,8 +1133,10 @@ export function ConnectivityStudioEditor({
       setFeedback({
         kind: 'success',
         text: exportBlob
-          ? `Exported Studio JSON (${routes.length} routes, ${destinations.length} destinations) with embedded ${artwork.mimeType ?? 'image'} artwork (${artwork.width}×${artwork.height} px, ${formatBytes(exportBlob.size)}).`
-          : `Exported Studio JSON (${routes.length} routes, ${destinations.length} destinations; demo schematic map).`,
+          ? `Exported Studio JSON v2 (${routes.length} routes, ${sortedForExport.length} pins) with embedded ${artwork.mimeType ?? 'image'} artwork (${artwork.width}×${artwork.height} px, ${formatBytes(exportBlob.size)}).`
+          : exportedArtwork.publicUrl
+            ? `Exported Studio JSON v2 (${routes.length} routes, ${sortedForExport.length} pins; linked to shared Storage artwork).`
+            : `Exported Studio JSON v2 (${routes.length} routes, ${sortedForExport.length} pins; demo schematic map).`,
       });
     } catch (err) {
       setFeedback({
@@ -1168,11 +1195,9 @@ export function ConnectivityStudioEditor({
             return;
           }
           setServerSaving(true);
-          const dataBase64 = await fileToBase64(checked.blob);
-          const upRes = await AdminCmsApi.uploadMedia({
+          const upRes = await AdminCmsApi.uploadMediaFile(checked.blob, {
             name: importedArt.name || 'map-artwork',
             mimeType: checked.mimeType,
-            dataBase64,
             folder: 'maps',
             alt: `${normalizedImportedArt.projectLabel} connectivity map`,
             width: checked.width,
@@ -1204,6 +1229,12 @@ export function ConnectivityStudioEditor({
           });
           return;
         }
+      } else if (importedArt.publicUrl && !importedArt.publicUrl.startsWith('blob:')) {
+        nextArt = {
+          ...nextArt,
+          publicUrl: importedArt.publicUrl,
+          imageUrl: importedArt.publicUrl,
+        };
       }
       setArtwork(nextArt);
       setDestinations(normalizedDestinations);
@@ -1427,7 +1458,9 @@ export function ConnectivityStudioEditor({
   };
 
   const handleResetDemo = async () => {
-    await clearStudioDocumentAll(projectId);
+    if (!isServerMode) {
+      await clearStudioDocumentAll(projectId);
+    }
     artworkBlobRef.current = null;
     replaceActiveObjectUrl(null);
     const normalized = ensureProjectSiteLocation(defaultDocument);

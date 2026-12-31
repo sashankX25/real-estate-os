@@ -9,6 +9,7 @@ function matchFunctionRoute(urlPath) {
   if (urlPath === '/api/admin/login') return { file: 'admin-login.mjs', params: {} };
   if (urlPath === '/api/admin/session') return { file: 'admin-session.mjs', params: {} };
   if (urlPath === '/api/admin/logout') return { file: 'admin-logout.mjs', params: {} };
+  if (urlPath === '/api/admin/health') return { file: 'admin-health.mjs', params: {} };
   if (urlPath === '/api/admin/projects') return { file: 'admin-projects.mjs', params: {} };
   if (urlPath === '/api/admin/media') return { file: 'admin-media.mjs', params: {} };
   if (urlPath === '/api/admin/company') return { file: 'admin-company.mjs', params: {} };

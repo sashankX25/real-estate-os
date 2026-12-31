@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { Badge, Button, Surface } from '@/components/ui';
 import { useDocumentMeta } from '@/hooks';
-import { AdminCmsApi, fileToBase64 } from '@/lib/api/cmsClient';
+import { AdminCmsApi } from '@/lib/api/cmsClient';
 import { CMS_MEDIA_LIMITS, formatBytes, validateCmsMediaFile } from '@/lib/cms';
 import type { CmsMediaFolder, CmsMediaItem } from '@/types';
 
@@ -117,11 +117,9 @@ export function MediaPickerModal({
       setError(checked.error);
       return;
     }
-    const dataBase64 = await fileToBase64(checked.blob);
-    const res = await AdminCmsApi.uploadMedia({
+    const res = await AdminCmsApi.uploadMediaFile(checked.blob, {
       name: file.name,
       mimeType: checked.mimeType,
-      dataBase64,
       folder: filterKind === 'document' ? 'documents' : 'projects',
       width: checked.width,
       height: checked.height,
@@ -279,11 +277,9 @@ export function AdminMediaLibraryPage() {
       setFeedback({ kind: 'error', text: checked.error });
       return;
     }
-    const dataBase64 = await fileToBase64(checked.blob);
-    const res = await AdminCmsApi.uploadMedia({
+    const res = await AdminCmsApi.uploadMediaFile(checked.blob, {
       name: file.name,
       mimeType: checked.mimeType,
-      dataBase64,
       folder: uploadFolder,
       width: checked.width,
       height: checked.height,

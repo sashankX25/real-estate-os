@@ -243,6 +243,111 @@ export const AdminCmsApi = {
     });
   },
 
+  /**
+   * Uploads binaries directly to Supabase Storage via a short-lived signed upload URL
+   * so files >4.5 MB (up to 10 MB PDFs) never hit Netlify Functions' 6 MB body limit.
+   * Falls back to base64 JSON only for small files (<=3.5 MB) when signed URLs aren't available.
+   */
+  async uploadMediaFile(
+    blob: Blob,
+    meta: {
+      id?: string;
+      name: string;
+      mimeType: string;
+      folder: CmsMediaFolder;
+      alt?: string;
+      width?: number;
+      height?: number;
+      focalPoint?: string;
+      isPrivate?: boolean;
+    },
+  ): Promise<ApiResult<{ item: CmsMediaItem }>> {
+    const SAFE_BASE64_BYTES = 3.5 * 1024 * 1024;
+    const signRes = await requestJson<{
+      id: string;
+      storageBucket: string;
+      storagePath: string;
+      signedUrl: string;
+      token: string | null;
+      isPrivate: boolean;
+    }>('/api/admin/media', {
+      method: 'POST',
+      body: JSON.stringify({
+        action: 'sign-upload',
+        id: meta.id,
+        name: meta.name,
+        mimeType: meta.mimeType,
+        sizeBytes: blob.size,
+        folder: meta.folder,
+        isPrivate: meta.isPrivate,
+      }),
+    });
+
+    if (signRes.ok) {
+      try {
+        const uploadRes = await fetch(signRes.signedUrl, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': meta.mimeType || 'application/octet-stream',
+            'x-upsert': 'true',
+          },
+          body: blob,
+        });
+        if (!uploadRes.ok) {
+          return {
+            ok: false,
+            status: uploadRes.status,
+            error: `Direct Storage upload failed (HTTP ${uploadRes.status}).`,
+          };
+        }
+      } catch (err) {
+        return {
+          ok: false,
+          status: 0,
+          code: 'NETWORK_ERROR',
+          error:
+            err instanceof Error
+              ? `Direct Storage upload failed: ${err.message}`
+              : 'Direct Storage upload failed.',
+        };
+      }
+
+      return requestJson<{ item: CmsMediaItem }>('/api/admin/media', {
+        method: 'POST',
+        body: JSON.stringify({
+          action: 'register',
+          id: signRes.id,
+          name: meta.name,
+          mimeType: meta.mimeType,
+          sizeBytes: blob.size,
+          width: meta.width,
+          height: meta.height,
+          folder: meta.folder,
+          alt: meta.alt,
+          focalPoint: meta.focalPoint,
+          storageBucket: signRes.storageBucket,
+          storagePath: signRes.storagePath,
+          isPrivate: signRes.isPrivate,
+        }),
+      });
+    }
+
+    if (blob.size <= SAFE_BASE64_BYTES && signRes.code === 'SIGNED_UPLOAD_UNAVAILABLE') {
+      const dataBase64 = await fileToBase64(blob);
+      return this.uploadMedia({ ...meta, dataBase64 });
+    }
+
+    return signRes;
+  },
+
+  getHealth() {
+    return requestJson<{
+      env: Record<string, boolean>;
+      database: { reachable: boolean; latencyMs: number; projectsTableOk: boolean; companyTableOk: boolean; error?: string };
+      checkedAt: string;
+    }>('/api/admin/health', { cache: 'no-store' });
+  },
+
   updateMediaMeta(
     id: string,
     patch: Partial<Pick<CmsMediaItem, 'name' | 'alt' | 'folder' | 'focalPoint'>>,

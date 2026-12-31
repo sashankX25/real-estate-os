@@ -2,8 +2,10 @@ import { jsonResponse, requireAdminSession } from './_lib/session.mjs';
 import {
   PRIVATE_DOCS_BUCKET,
   PUBLIC_MEDIA_BUCKET,
+  buildPublicStorageUrl,
   requireSupabaseConfig,
   restRequest,
+  storageCreateSignedUploadUrl,
   storageDelete,
   storageUpload,
 } from './_lib/supabase.mjs';
@@ -20,6 +22,8 @@ const ALLOWED_MIMES = new Set([
   'application/pdf',
 ]);
 
+const ALLOWED_BUCKETS = new Set([PUBLIC_MEDIA_BUCKET, PRIVATE_DOCS_BUCKET]);
+
 const MAX_BYTES = {
   'image/png': 5 * 1024 * 1024,
   'image/jpeg': 5 * 1024 * 1024,
@@ -33,6 +37,19 @@ function sanitizeFilename(name) {
     .replace(/[^a-zA-Z0-9._-]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 80) || 'asset';
+}
+
+function sanitizeFolder(folder, mimeType) {
+  const raw = String(folder || (mimeType === 'application/pdf' ? 'documents' : 'projects'))
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '')
+    .slice(0, 32);
+  return raw || 'general';
+}
+
+function isSafeStoragePath(storagePath) {
+  const clean = String(storagePath || '').trim();
+  return Boolean(clean) && !clean.startsWith('/') && !clean.includes('..') && !clean.includes('\\');
 }
 
 function rowToMediaDto(row) {
@@ -91,6 +108,131 @@ export default async function handler(req) {
       return jsonResponse({ ok: false, error: 'Invalid JSON request body.' }, 400);
     }
 
+    const action = typeof body?.action === 'string' ? body.action : 'upload';
+
+    // Step 1 of direct browser-to-Storage upload (avoids Netlify 6 MB Lambda body cap).
+    if (action === 'sign-upload') {
+      const mimeType = String(body?.mimeType || '').toLowerCase().trim();
+      if (!ALLOWED_MIMES.has(mimeType)) {
+        return jsonResponse(
+          { ok: false, error: 'Unsupported MIME type. Allowed: PNG, JPG, WEBP, SVG, PDF.' },
+          400,
+        );
+      }
+      const sizeBytes = Number(body?.sizeBytes);
+      if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_BYTES[mimeType]) {
+        return jsonResponse(
+          { ok: false, error: `File size exceeds the limit for ${mimeType}.` },
+          400,
+        );
+      }
+
+      const id = body?.id
+        ? String(body.id).replace(/[^a-zA-Z0-9_-]+/g, '').slice(0, 64)
+        : `media-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const folder = sanitizeFolder(body?.folder, mimeType);
+      const safeName = sanitizeFilename(body?.name || `${id}.bin`);
+      const isPrivate = mimeType === 'application/pdf' ? body?.isPrivate !== false : Boolean(body?.isPrivate);
+      const bucket = isPrivate ? PRIVATE_DOCS_BUCKET : PUBLIC_MEDIA_BUCKET;
+      const storagePath = `${folder}/${id}-${safeName}`;
+      const kind = mimeType === 'application/pdf' ? 'document' : mimeType === 'image/svg+xml' ? 'svg' : 'image';
+
+      try {
+        const signed = await storageCreateSignedUploadUrl(db.config, bucket, storagePath, true);
+        return jsonResponse({
+          ok: true,
+          id,
+          kind,
+          mimeType,
+          folder,
+          safeName,
+          storageBucket: signed.bucket,
+          storagePath: signed.path,
+          signedUrl: signed.signedUrl,
+          token: signed.token,
+          publicUrl: isPrivate ? null : signed.publicUrl,
+          isPrivate,
+        });
+      } catch (err) {
+        return jsonResponse(
+          {
+            ok: false,
+            code: 'SIGNED_UPLOAD_UNAVAILABLE',
+            error: err instanceof Error ? err.message : 'Unable to create signed upload URL.',
+          },
+          502,
+        );
+      }
+    }
+
+    // Step 2 of direct browser-to-Storage upload: register metadata row in Postgres.
+    if (action === 'register') {
+      const mimeType = String(body?.mimeType || '').toLowerCase().trim();
+      if (!ALLOWED_MIMES.has(mimeType)) {
+        return jsonResponse(
+          { ok: false, error: 'Unsupported MIME type. Allowed: PNG, JPG, WEBP, SVG, PDF.' },
+          400,
+        );
+      }
+      const sizeBytes = Number(body?.sizeBytes);
+      if (!Number.isFinite(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX_BYTES[mimeType]) {
+        return jsonResponse(
+          { ok: false, error: `File size exceeds the limit for ${mimeType}.` },
+          400,
+        );
+      }
+      const storageBucket = String(body?.storageBucket || '').trim();
+      const storagePath = String(body?.storagePath || '').trim();
+      if (!ALLOWED_BUCKETS.has(storageBucket) || !isSafeStoragePath(storagePath)) {
+        return jsonResponse({ ok: false, error: 'Invalid Storage bucket or path.' }, 400);
+      }
+
+      const id = body?.id
+        ? String(body.id).replace(/[^a-zA-Z0-9_-]+/g, '').slice(0, 64)
+        : `media-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const folder = sanitizeFolder(body?.folder, mimeType);
+      const safeName = sanitizeFilename(body?.name || `${id}.bin`);
+      const isPrivate =
+        storageBucket === PRIVATE_DOCS_BUCKET ||
+        (mimeType === 'application/pdf' ? body?.isPrivate !== false : Boolean(body?.isPrivate));
+      const kind = mimeType === 'application/pdf' ? 'document' : mimeType === 'image/svg+xml' ? 'svg' : 'image';
+      const now = new Date().toISOString();
+
+      try {
+        const row = {
+          id,
+          name: String(body?.name || safeName),
+          kind,
+          mime_type: mimeType,
+          size_bytes: Math.round(sizeBytes),
+          width: typeof body?.width === 'number' ? Math.round(body.width) : null,
+          height: typeof body?.height === 'number' ? Math.round(body.height) : null,
+          folder,
+          alt: String(body?.alt || safeName.replace(/\.[^.]+$/, '')),
+          focal_point: String(body?.focalPoint || '50% 50%'),
+          storage_bucket: storageBucket,
+          storage_path: storagePath,
+          public_url: isPrivate ? null : buildPublicStorageUrl(db.config, storageBucket, storagePath),
+          is_private: isPrivate,
+          created_at: now,
+          updated_at: now,
+        };
+        const inserted = await restRequest(db.config, 'media_assets', {
+          method: 'POST',
+          body: row,
+          prefer: 'return=representation',
+        });
+        const savedRow = Array.isArray(inserted) ? inserted[0] : row;
+        return jsonResponse({ ok: true, item: rowToMediaDto(savedRow) }, 201);
+      } catch (err) {
+        return jsonResponse(
+          { ok: false, error: err instanceof Error ? err.message : 'Unable to register media record.' },
+          502,
+        );
+      }
+    }
+
+    // Legacy base64 upload path (retained for small files / local emulator compatibility).
     const mimeType = String(body?.mimeType || '').toLowerCase().trim();
     if (!ALLOWED_MIMES.has(mimeType)) {
       return jsonResponse(
@@ -118,7 +260,7 @@ export default async function handler(req) {
     }
 
     const id = body?.id ? String(body.id) : `media-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-    const folder = String(body?.folder || (mimeType === 'application/pdf' ? 'documents' : 'projects'));
+    const folder = sanitizeFolder(body?.folder, mimeType);
     const safeName = sanitizeFilename(body?.name || `${id}.bin`);
     const isPrivate = mimeType === 'application/pdf' ? body?.isPrivate !== false : Boolean(body?.isPrivate);
     const bucket = isPrivate ? PRIVATE_DOCS_BUCKET : PUBLIC_MEDIA_BUCKET;

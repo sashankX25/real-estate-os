@@ -1,5 +1,6 @@
 import { jsonResponse, requireAdminSession } from './_lib/session.mjs';
 import { recordAuditEvent, requireSupabaseConfig, restRequest } from './_lib/supabase.mjs';
+import { computeHasUnpublishedChanges } from './_lib/connectivityDomain.mjs';
 
 export const config = {
   path: '/api/admin/projects',
@@ -13,7 +14,7 @@ function slugify(val) {
     .replace(/^-+|-+$/g, '');
 }
 
-function projectRowToAdminDto(row) {
+function projectRowToAdminDto(row, latestConnectivityUpdatedAt = null) {
   const payload = row.draft_payload || {};
   return {
     ...payload,
@@ -24,9 +25,7 @@ function projectRowToAdminDto(row) {
     published: Boolean(row.published),
     publicationStatus: row.publication_status || (row.published ? 'published' : 'draft'),
     siteLocationId: row.site_location_id || payload.siteLocationId || undefined,
-    hasUnpublishedChanges:
-      Boolean(row.published) &&
-      JSON.stringify(row.draft_payload) !== JSON.stringify(row.published_payload),
+    hasUnpublishedChanges: computeHasUnpublishedChanges(row, latestConnectivityUpdatedAt),
     contentVersion: row.content_version ?? 1,
     publishedAt: row.published_at || undefined,
     createdAt: row.created_at,
@@ -42,10 +41,23 @@ export default async function handler(req) {
     if (!db.ok) return db.response;
 
     try {
-      const rows = await restRequest(db.config, 'projects', {
-        query: 'select=*&order=updated_at.desc',
-      });
-      const projects = (Array.isArray(rows) ? rows : []).map(projectRowToAdminDto);
+      const [rows, connRows] = await Promise.all([
+        restRequest(db.config, 'projects', {
+          query: 'select=*&order=updated_at.desc',
+        }),
+        restRequest(db.config, 'connectivity_maps', {
+          query: 'select=project_id,updated_at',
+        }).catch(() => []),
+      ]);
+      const connMap = new Map();
+      if (Array.isArray(connRows)) {
+        for (const c of connRows) {
+          if (c?.project_id) connMap.set(c.project_id, c.updated_at || null);
+        }
+      }
+      const projects = (Array.isArray(rows) ? rows : []).map((r) =>
+        projectRowToAdminDto(r, connMap.get(r.id) || null),
+      );
       return jsonResponse({ ok: true, projects });
     } catch (err) {
       return jsonResponse(
@@ -153,48 +165,58 @@ export default async function handler(req) {
       });
 
       // Initialize connectivity_maps + mandatory single primary `site_location` pin.
-      await restRequest(db.config, 'connectivity_maps', {
-        method: 'POST',
-        body: {
-          project_id: id,
-          artwork_id: `art-${id}`,
-          name: `${name} — Illustrative Map`,
-          width: 960,
-          height: 600,
-          project_label: name,
-          site_location_id: siteLocationId,
-          needs_site_selection: false,
-          project_point_x: 0.48,
-          project_point_y: 0.52,
-          primary_corridor_label: 'Primary Highway',
-          secondary_corridor_label: 'Arterial Road',
-          ring_road_label: 'Outer Ring Arc',
-          show_regional_inset: true,
-          is_demo_data: true,
-          updated_at: now,
-        },
-        prefer: 'return=minimal',
-      });
+      // Roll back the project row if either fails so no orphaned project lacks a site anchor.
+      try {
+        await restRequest(db.config, 'connectivity_maps', {
+          method: 'POST',
+          body: {
+            project_id: id,
+            artwork_id: `art-${id}`,
+            name: `${name} — Illustrative Map`,
+            width: 960,
+            height: 600,
+            project_label: name,
+            site_location_id: siteLocationId,
+            needs_site_selection: false,
+            project_point_x: 0.48,
+            project_point_y: 0.52,
+            primary_corridor_label: 'Primary Highway',
+            secondary_corridor_label: 'Arterial Road',
+            ring_road_label: 'Outer Ring Arc',
+            show_regional_inset: true,
+            is_demo_data: true,
+            updated_at: now,
+          },
+          prefer: 'return=minimal',
+        });
 
-      await restRequest(db.config, 'connectivity_destinations', {
-        method: 'POST',
-        body: {
-          id: siteLocationId,
-          project_id: id,
-          pin_type: 'site_location',
-          name,
-          category: 'connectivity',
-          description: 'Primary project site location anchor. All destinations and routes start here.',
-          icon: 'map-pin',
-          x: 0.48,
-          y: 0.52,
-          distance_verified: false,
-          is_demo_data: true,
-          sort_order: -1,
-          updated_at: now,
-        },
-        prefer: 'return=minimal',
-      });
+        await restRequest(db.config, 'connectivity_destinations', {
+          method: 'POST',
+          body: {
+            id: siteLocationId,
+            project_id: id,
+            pin_type: 'site_location',
+            name,
+            category: 'connectivity',
+            description: 'Primary project site location anchor. All destinations and routes start here.',
+            icon: 'map-pin',
+            x: 0.48,
+            y: 0.52,
+            distance_verified: false,
+            is_demo_data: true,
+            sort_order: -1,
+            updated_at: now,
+          },
+          prefer: 'return=minimal',
+        });
+      } catch (initErr) {
+        await restRequest(db.config, 'projects', {
+          method: 'DELETE',
+          query: `id=eq.${encodeURIComponent(id)}`,
+          prefer: 'return=minimal',
+        }).catch(() => {});
+        throw initErr;
+      }
 
       await recordAuditEvent(db.config, {
         entityType: 'project',
@@ -205,7 +227,7 @@ export default async function handler(req) {
       });
 
       const createdRow = Array.isArray(inserted) ? inserted[0] : row;
-      return jsonResponse({ ok: true, project: projectRowToAdminDto(createdRow) }, 201);
+      return jsonResponse({ ok: true, project: projectRowToAdminDto(createdRow, now) }, 201);
     } catch (err) {
       return jsonResponse(
         { ok: false, error: err instanceof Error ? err.message : 'Unable to create project.' },

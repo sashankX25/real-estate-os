@@ -404,3 +404,61 @@ export function buildPublicProjectSummary(row) {
     seo: full.seo,
   };
 }
+
+function canonicalizeForDiff(value) {
+  if (Array.isArray(value)) {
+    return value.map(canonicalizeForDiff);
+  }
+  if (value && typeof value === 'object') {
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      const v = value[key];
+      if (v === undefined) continue;
+      out[key] = canonicalizeForDiff(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+function normalizeProjectPayloadForDiff(payload) {
+  if (!payload || typeof payload !== 'object') return null;
+  const {
+    updatedAt: _updatedAt,
+    publishedAt: _publishedAt,
+    contentVersion: _contentVersion,
+    published: _published,
+    publicationStatus: _publicationStatus,
+    hasUnpublishedChanges: _hasUnpublishedChanges,
+    publishedConnectivity: _publishedConnectivity,
+    ...rest
+  } = payload;
+  if (Array.isArray(rest.documents)) {
+    rest.documents = sanitizePublicDocuments(rest.documents);
+  }
+  return JSON.stringify(canonicalizeForDiff(rest));
+}
+
+/**
+ * Determines whether a published project has unpublished draft or connectivity changes
+ * without producing false positives from volatile timestamps, versions, or stripped doc URLs.
+ */
+export function computeHasUnpublishedChanges(row, latestConnectivityUpdatedAt = null) {
+  if (!row || !row.published) return false;
+  if (!row.published_payload) return true;
+
+  const draftNorm = normalizeProjectPayloadForDiff(row.draft_payload);
+  const pubNorm = normalizeProjectPayloadForDiff(row.published_payload);
+  if (draftNorm !== pubNorm) return true;
+
+  if (latestConnectivityUpdatedAt && row.published_at) {
+    const connMs = Date.parse(latestConnectivityUpdatedAt);
+    const pubMs = Date.parse(row.published_at);
+    if (Number.isFinite(connMs) && Number.isFinite(pubMs) && connMs > pubMs + 1000) {
+      return true;
+    }
+  }
+
+  return false;
+}
+

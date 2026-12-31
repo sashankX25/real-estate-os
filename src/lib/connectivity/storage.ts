@@ -528,6 +528,20 @@ export function validateStudioImport(
     }
   }
 
+  const normalizedDestinations = obj.destinations.map((rawDest) => {
+    const d = rawDest as Record<string, unknown>;
+    const pinType: ConnectivityStudioDocument['destinations'][number]['pinType'] =
+      d.pinType === 'site_location'
+        ? 'site_location'
+        : d.pinType === 'destination'
+          ? 'destination'
+          : undefined;
+    return {
+      ...(d as unknown as ConnectivityStudioDocument['destinations'][number]),
+      ...(pinType ? { pinType } : {}),
+    };
+  });
+
   const normalizedRoutes: ConnectivityRoute[] = [];
   for (let i = 0; i < obj.routes.length; i++) {
     const r = obj.routes[i] as Record<string, unknown>;
@@ -550,17 +564,59 @@ export function validateStudioImport(
         return { error: `Route "${String(r.name ?? r.id)}" waypoint ${j} must be finite and normalized within 0..1.` };
       }
     }
+    const cleanPreviousWaypoints = Array.isArray(r.previousWaypoints)
+      ? (r.previousWaypoints as unknown[])
+          .filter((wp): wp is { x: number; y: number } => {
+            if (!wp || typeof wp !== 'object') return false;
+            const p = wp as Record<string, unknown>;
+            return (
+              typeof p.x === 'number' &&
+              typeof p.y === 'number' &&
+              Number.isFinite(p.x) &&
+              Number.isFinite(p.y) &&
+              p.x >= 0 &&
+              p.x <= 1 &&
+              p.y >= 0 &&
+              p.y <= 1
+            );
+          })
+          .map((wp) => ({ x: wp.x, y: wp.y }))
+      : undefined;
+
     normalizedRoutes.push({
       ...(r as unknown as ConnectivityRoute),
       smoothing: normalizeSmoothingMode(r.smoothing),
       smoothingScale: normalizeSmoothingScale(r.smoothingScale),
       destinationId: typeof r.destinationId === 'string' && r.destinationId ? r.destinationId : undefined,
+      originSiteLocationId:
+        typeof r.originSiteLocationId === 'string' && r.originSiteLocationId
+          ? r.originSiteLocationId
+          : undefined,
+      previousWaypoints:
+        cleanPreviousWaypoints && cleanPreviousWaypoints.length > 0
+          ? cleanPreviousWaypoints
+          : undefined,
+      needsOriginReview: Boolean(r.needsOriginReview),
+      originDriftDistance:
+        typeof r.originDriftDistance === 'number' && Number.isFinite(r.originDriftDistance)
+          ? r.originDriftDistance
+          : undefined,
     });
   }
 
   return {
     doc: {
       ...(raw as ConnectivityStudioDocument),
+      artwork: {
+        ...(raw as ConnectivityStudioDocument).artwork,
+        ...(typeof art.publicUrl === 'string' && !art.publicUrl.startsWith('blob:')
+          ? { publicUrl: art.publicUrl }
+          : {}),
+        ...(typeof art.storageBucket === 'string' ? { storageBucket: art.storageBucket } : {}),
+        ...(typeof art.storagePath === 'string' ? { storagePath: art.storagePath } : {}),
+        ...(typeof art.siteLocationId === 'string' ? { siteLocationId: art.siteLocationId } : {}),
+      },
+      destinations: normalizedDestinations,
       routes: normalizedRoutes,
     },
   };

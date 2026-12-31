@@ -1,5 +1,6 @@
 import { extractRouteParam, jsonResponse, requireAdminSession } from './_lib/session.mjs';
 import { recordAuditEvent, requireSupabaseConfig, restRequest } from './_lib/supabase.mjs';
+import { computeHasUnpublishedChanges } from './_lib/connectivityDomain.mjs';
 
 export const config = {
   path: '/api/admin/projects/:id',
@@ -13,7 +14,7 @@ function slugify(val) {
     .replace(/^-+|-+$/g, '');
 }
 
-function rowToDto(row) {
+function rowToDto(row, latestConnectivityUpdatedAt = null) {
   const payload = row.draft_payload || {};
   return {
     ...payload,
@@ -24,14 +25,23 @@ function rowToDto(row) {
     published: Boolean(row.published),
     publicationStatus: row.publication_status || (row.published ? 'published' : 'draft'),
     siteLocationId: row.site_location_id || payload.siteLocationId || undefined,
-    hasUnpublishedChanges:
-      Boolean(row.published) &&
-      JSON.stringify(row.draft_payload) !== JSON.stringify(row.published_payload),
+    hasUnpublishedChanges: computeHasUnpublishedChanges(row, latestConnectivityUpdatedAt),
     contentVersion: row.content_version ?? 1,
     publishedAt: row.published_at || undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+async function fetchConnectivityUpdatedAt(cfg, projectId) {
+  try {
+    const rows = await restRequest(cfg, 'connectivity_maps', {
+      query: `select=updated_at&project_id=eq.${encodeURIComponent(projectId)}&limit=1`,
+    });
+    return Array.isArray(rows) && rows[0]?.updated_at ? rows[0].updated_at : null;
+  } catch {
+    return null;
+  }
 }
 
 async function syncProjectDocuments(cfg, projectId, documents) {
@@ -87,12 +97,15 @@ export default async function handler(req, context) {
     if (!db.ok) return db.response;
 
     try {
-      const rows = await restRequest(db.config, 'projects', {
-        query: `select=*&id=eq.${encodeURIComponent(id)}&limit=1`,
-      });
+      const [rows, connUpdatedAt] = await Promise.all([
+        restRequest(db.config, 'projects', {
+          query: `select=*&id=eq.${encodeURIComponent(id)}&limit=1`,
+        }),
+        fetchConnectivityUpdatedAt(db.config, id),
+      ]);
       const row = Array.isArray(rows) ? rows[0] : null;
       if (!row) return jsonResponse({ ok: false, error: 'Project not found.' }, 404);
-      return jsonResponse({ ok: true, project: rowToDto(row) });
+      return jsonResponse({ ok: true, project: rowToDto(row, connUpdatedAt) });
     } catch (err) {
       return jsonResponse(
         { ok: false, error: err instanceof Error ? err.message : 'Unable to fetch project.' },
@@ -193,8 +206,11 @@ export default async function handler(req, context) {
         metadata: { slug, name: draftPayload.name },
       });
 
-      const updated = Array.isArray(updatedRows) ? updatedRows[0] : { ...existing, ...patchBody };
-      return jsonResponse({ ok: true, project: rowToDto(updated) });
+      const [updated, connUpdatedAt] = await Promise.all([
+        Promise.resolve(Array.isArray(updatedRows) ? updatedRows[0] : { ...existing, ...patchBody }),
+        fetchConnectivityUpdatedAt(db.config, id),
+      ]);
+      return jsonResponse({ ok: true, project: rowToDto(updated, connUpdatedAt) });
     } catch (err) {
       return jsonResponse(
         { ok: false, error: err instanceof Error ? err.message : 'Unable to save project draft.' },
