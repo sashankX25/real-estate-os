@@ -65,6 +65,14 @@ async function requestJson<T>(
     });
     return await parseApiResponse<T>(res);
   } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return {
+        ok: false,
+        status: 0,
+        code: 'ABORTED',
+        error: 'Request cancelled.',
+      };
+    }
     return {
       ok: false,
       status: 0,
@@ -79,23 +87,26 @@ async function requestJson<T>(
 
 /** Public read-only APIs (strictly published data, zero draft/private exposure). */
 export const PublicCmsApi = {
-  getSite() {
+  getSite(options?: { signal?: AbortSignal }) {
     return requestJson<{
       company: CompanyProfile | null;
       homepage: HomepageConfig | null;
       projects: ProjectRecord[];
       contentVersion: number;
       generatedAt: string;
-    }>('/api/public/site', { cache: 'no-cache' });
+    }>('/api/public/site', { cache: 'no-cache', signal: options?.signal });
   },
 
-  getProject(slug: string) {
+  getProject(slug: string, options?: { signal?: AbortSignal }) {
     return requestJson<{
       project: ProjectRecord;
       connectivity: ConnectivityStudioDocument | null;
       contentVersion: number;
       publishedAt?: string;
-    }>(`/api/public/projects/${encodeURIComponent(slug)}`, { cache: 'no-cache' });
+    }>(`/api/public/projects/${encodeURIComponent(slug)}`, {
+      cache: 'no-cache',
+      signal: options?.signal,
+    });
   },
 
   submitEnquiry(input: {

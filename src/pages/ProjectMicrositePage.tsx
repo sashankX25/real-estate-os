@@ -1,6 +1,7 @@
-import { type CSSProperties, useCallback, useEffect, useMemo, useState } from 'react';
+import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertCircle, ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
+import { MerakiEmblem } from '@/components/brand/MerakiLogo';
 import { MasterplanViewer } from '@/components/masterplan';
 import {
   AmenitiesCarousel,
@@ -53,51 +54,92 @@ export function ProjectMicrositePage({
   );
   const [loading, setLoading] = useState(!overrideProject);
   const [errorKind, setErrorKind] = useState<'not-found' | 'server' | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
+  const projectRequestIdRef = useRef(0);
 
-  const loadPublished = useCallback(async () => {
+  // 1. Fetch corporate profile & related published projects independently so a slow
+  //    or failing /api/public/site never blocks rendering the project microsite.
+  useEffect(() => {
+    const controller = new AbortController();
+    void PublicCmsApi.getSite({ signal: controller.signal }).then((siteRes) => {
+      if (controller.signal.aborted || (!siteRes.ok && siteRes.code === 'ABORTED')) return;
+      if (siteRes.ok) {
+        if (siteRes.company) setCompany(siteRes.company);
+        setPublishedProjects(siteRes.projects);
+      }
+    });
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  // 2. Fetch the requested project microsite independently with abort + sequence guards
+  //    so out-of-order responses from earlier slugs can never overwrite the active project.
+  useEffect(() => {
     if (overrideProject) {
+      projectRequestIdRef.current += 1;
       setProject(overrideProject);
       setConnectivity(overrideConnectivity ?? overrideProject.publishedConnectivity ?? null);
-      setLoading(false);
       setErrorKind(null);
-      return;
-    }
-    if (!projectSlug) {
-      setProject(null);
       setLoading(false);
-      setErrorKind('not-found');
       return;
     }
 
-    setLoading(true);
-    setErrorKind(null);
-
-    const [projRes, siteRes] = await Promise.all([
-      PublicCmsApi.getProject(projectSlug),
-      PublicCmsApi.getSite(),
-    ]);
-
-    if (siteRes.ok) {
-      if (siteRes.company) setCompany(siteRes.company);
-      setPublishedProjects(siteRes.projects);
-    }
-
-    if (!projRes.ok) {
+    if (!projectSlug) {
+      projectRequestIdRef.current += 1;
       setProject(null);
       setConnectivity(null);
-      setErrorKind(projRes.status === 404 ? 'not-found' : 'server');
+      setErrorKind('not-found');
       setLoading(false);
       return;
     }
 
-    setProject(projRes.project);
-    setConnectivity(projRes.connectivity ?? projRes.project.publishedConnectivity ?? null);
-    setLoading(false);
-  }, [overrideProject, overrideConnectivity, projectSlug]);
+    const reqId = ++projectRequestIdRef.current;
+    const controller = new AbortController();
 
-  useEffect(() => {
-    void loadPublished();
-  }, [loadPublished]);
+    setProject(null);
+    setConnectivity(null);
+    setErrorKind(null);
+    setLoading(true);
+
+    void PublicCmsApi.getProject(projectSlug, { signal: controller.signal }).then((projRes) => {
+      if (
+        controller.signal.aborted ||
+        reqId !== projectRequestIdRef.current ||
+        (!projRes.ok && projRes.code === 'ABORTED')
+      ) {
+        return;
+      }
+
+      if (!projRes.ok) {
+        setProject(null);
+        setConnectivity(null);
+        setErrorKind(projRes.status === 404 ? 'not-found' : 'server');
+        setLoading(false);
+        return;
+      }
+
+      setProject(projRes.project);
+      setConnectivity(projRes.connectivity ?? projRes.project.publishedConnectivity ?? null);
+      setErrorKind(null);
+      setLoading(false);
+    });
+
+    return () => {
+      controller.abort();
+    };
+  }, [overrideProject, overrideConnectivity, projectSlug, retryToken]);
+
+  const handleRetry = useCallback(() => {
+    setRetryToken((prev) => prev + 1);
+  }, []);
+
+  const projectCanonicalUrl = useMemo(() => {
+    if (!project || isDraftPreview || !project.published || typeof window === 'undefined') {
+      return undefined;
+    }
+    return `${window.location.origin}${ROUTES.microsite.bySlug(project.slug)}`;
+  }, [project, isDraftPreview]);
 
   const projectJsonLd = useMemo(() => {
     if (!project || isDraftPreview || !project.published || typeof window === 'undefined') {
@@ -133,23 +175,72 @@ export function ProjectMicrositePage({
     return [listing, breadcrumb];
   }, [project, isDraftPreview, company.brandName]);
 
-  const isIndexableProject = Boolean(project && project.published && !isDraftPreview && !errorKind);
+  const isIndexableProject = Boolean(
+    !loading && project && project.published && !isDraftPreview && !errorKind,
+  );
+
+  // Distinct metadata state for loading, draft preview, published project, server error, and genuine 404.
+  const documentMeta = useMemo(() => {
+    if (loading) {
+      return {
+        title: `Loading Project — ${company.brandName}`,
+        description: `Loading project presentation from ${company.brandName}.`,
+        canonicalUrl: undefined,
+        robots: 'noindex, nofollow' as const,
+        ogImage: undefined,
+        jsonLd: null,
+      };
+    }
+    if (project) {
+      if (isDraftPreview) {
+        return {
+          title: `Draft Preview: ${project.name} — ${company.brandName}`,
+          description: project.seo.description || project.subtitle || project.summary,
+          canonicalUrl: undefined,
+          robots: 'noindex, nofollow' as const,
+          ogImage: project.heroMedia?.url,
+          jsonLd: null,
+        };
+      }
+      return {
+        title: project.seo.title?.trim() || `${project.name} — ${company.brandName}`,
+        description: project.seo.description?.trim() || project.subtitle || project.summary,
+        canonicalUrl: projectCanonicalUrl,
+        robots: (isIndexableProject ? 'index, follow' : 'noindex, nofollow') as
+          | 'index, follow'
+          | 'noindex, nofollow',
+        ogImage: project.heroMedia?.url,
+        jsonLd: projectJsonLd,
+      };
+    }
+    if (errorKind === 'server') {
+      return {
+        title: `Temporarily Unavailable — ${company.brandName}`,
+        description: 'This project presentation is temporarily unavailable. Please try again shortly.',
+        canonicalUrl: undefined,
+        robots: 'noindex, nofollow' as const,
+        ogImage: undefined,
+        jsonLd: null,
+      };
+    }
+    return {
+      title: `Project Not Found — ${company.brandName}`,
+      description: 'No published project matches this route.',
+      canonicalUrl: undefined,
+      robots: 'noindex, nofollow' as const,
+      ogImage: undefined,
+      jsonLd: null,
+    };
+  }, [loading, project, isDraftPreview, errorKind, company.brandName, projectCanonicalUrl, isIndexableProject, projectJsonLd]);
 
   useDocumentMeta({
-    title: project
-      ? isDraftPreview
-        ? `Draft Preview: ${project.name} — ${company.brandName}`
-        : project.seo.title
-      : errorKind === 'server'
-        ? `Temporarily Unavailable — ${company.brandName}`
-        : `Project Not Found — ${company.brandName}`,
-    description: project
-      ? project.seo.description || project.subtitle
-      : 'No published project matches this route.',
-    robots: isIndexableProject ? 'index, follow' : 'noindex, nofollow',
-    ogImage: project?.heroMedia?.url,
+    title: documentMeta.title,
+    description: documentMeta.description,
+    canonicalUrl: documentMeta.canonicalUrl,
+    robots: documentMeta.robots,
+    ogImage: documentMeta.ogImage,
     ogSiteName: company.brandName,
-    jsonLd: projectJsonLd,
+    jsonLd: documentMeta.jsonLd,
   });
 
   const navItems = useMemo<MicrositeNavLink[]>(() => {
@@ -197,9 +288,21 @@ export function ProjectMicrositePage({
   if (loading) {
     return (
       <AppShell>
-        <div className="flex min-h-[60svh] items-center justify-center gap-2.5 bg-canvas font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
-          <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
-          Loading project…
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex min-h-[75svh] flex-col items-center justify-center gap-5 bg-canvas px-6 text-center"
+        >
+          <span className="flex h-12 w-12 items-center justify-center rounded-sm border border-border-strong/60 bg-surface shadow-xs">
+            <MerakiEmblem tone="light" className="h-6 w-6" />
+          </span>
+          <div className="space-y-2">
+            <div className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em] text-ink-muted">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" aria-hidden="true" />
+              <span>Loading project…</span>
+            </div>
+            <p className="text-xs text-ink-secondary">{company.brandName}</p>
+          </div>
         </div>
       </AppShell>
     );
@@ -218,7 +321,7 @@ export function ProjectMicrositePage({
               We are momentarily unable to load this presentation. Please try again shortly.
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Button variant="primary" onClick={() => void loadPublished()}>
+              <Button variant="primary" onClick={handleRetry}>
                 <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 <span>Retry</span>
               </Button>
