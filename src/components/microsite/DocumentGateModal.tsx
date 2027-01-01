@@ -64,15 +64,14 @@ export async function triggerDocumentDownload(
   const content = [
     `${projectName} — ${doc.title}`,
     `Document Type: ${doc.type}`,
-    `Access Mode: ${doc.accessMode}`,
-    `Status: DEMO PLACEHOLDER (no binary uploaded to Supabase Storage yet)`,
+    `Note: Illustrative summary. The complete brochure will be shared by our advisory team.`,
     `Generated: ${new Date().toISOString()}`,
   ].join('\n');
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const a = window.document.createElement('a');
   a.href = url;
-  a.download = doc.fileName || `${doc.id}-demo.txt`;
+  a.download = doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-summary.txt`;
   a.click();
   window.setTimeout(() => URL.revokeObjectURL(url), 1500);
   return true;
@@ -167,7 +166,7 @@ export function DocumentGateModal({
   const handleOtpSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (otpInput.trim() !== SIMULATED_DEMO_OTP_CODE) {
-      setError(`Invalid demo OTP code. Enter the simulated code ${SIMULATED_DEMO_OTP_CODE}.`);
+      setError(`Invalid verification code. Enter preview code ${SIMULATED_DEMO_OTP_CODE}.`);
       return;
     }
     setError(null);
@@ -204,7 +203,7 @@ export function DocumentGateModal({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Badge tone="accent">
-                    {doc.accessMode === 'otp' ? 'Simulated OTP Gate' : 'Enquiry Required'}
+                    {doc.accessMode === 'otp' ? 'Verification Required' : 'Registration Required'}
                   </Badge>
                 </div>
                 <h3 id="doc-gate-title" className="mt-2 font-display text-2xl font-medium text-ink">
@@ -231,10 +230,8 @@ export function DocumentGateModal({
                   <div>
                     <h4 className="font-display text-2xl font-medium text-ink">Download started</h4>
                     <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-                      Recorded in the local CMS Enquiry Inbox and Document Download Log
-                      {doc.accessMode === 'otp'
-                        ? ' with status: demo-otp-simulated (not real verification).'
-                        : '.'}
+                      Thank you — your request for this document has been recorded with the{' '}
+                      {projectName} advisory desk.
                     </p>
                   </div>
                   <div className="flex flex-wrap justify-center gap-2 pt-1">
@@ -259,15 +256,14 @@ export function DocumentGateModal({
                   >
                     <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Simulated OTP — Demo Only (Not Real Verification)
+                      Simulated Verification Preview
                     </p>
                     <p className="mt-1 leading-relaxed">
-                      Enter demo code{' '}
+                      SMS verification is simulated in this presentation. Enter code{' '}
                       <strong className="font-mono text-sm tracking-[0.14em] text-ink">
                         {SIMULATED_DEMO_OTP_CODE}
                       </strong>{' '}
-                      to test the gated flow for {phone}. Real SMS verification and signed delivery
-                      arrive in Phases 5–6.
+                      to continue for {phone}.
                     </p>
                   </div>
 
@@ -282,7 +278,7 @@ export function DocumentGateModal({
                       htmlFor="gate-otp"
                       className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink"
                     >
-                      6-Digit Simulated OTP
+                      6-Digit Verification Code
                     </label>
                     <input
                       id="gate-otp"
@@ -311,8 +307,8 @@ export function DocumentGateModal({
                     <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
                     <span>
                       {doc.accessMode === 'otp'
-                        ? 'Provide your contact details to proceed to the simulated phone verification (demo OTP) step.'
-                        : 'Share your name and mobile number to unlock this project document.'}
+                        ? 'Share your contact details to verify and download this project document.'
+                        : 'Share your name and mobile number to access this project document.'}
                     </span>
                   </p>
 
@@ -376,17 +372,18 @@ export function DocumentGateModal({
 
                   <p className="font-mono text-[10px] leading-relaxed text-ink-muted">
                     <Lock className="mr-1 inline h-3 w-3 align-text-bottom text-accent" aria-hidden="true" />
-                    Demo Phase 4: records locally in browser CMS storage only. No real SMS or
-                    external transmission occurs.
+                    {doc.accessMode === 'otp'
+                      ? 'Your details remain private with the advisory team. Verification is simulated in this preview; no SMS is sent.'
+                      : 'Your details are kept private and used solely to share requested project information.'}
                   </p>
 
                   <Button type="submit" variant="primary" size="md" disabled={busy} className="w-full justify-center">
                     {doc.accessMode === 'otp' ? (
-                      <span>Send Demo OTP</span>
+                      <span>Continue to Verification</span>
                     ) : (
                       <>
                         <Download className="h-4 w-4" aria-hidden="true" />
-                        <span>Unlock &amp; Download</span>
+                        <span>Access Document</span>
                       </>
                     )}
                   </Button>

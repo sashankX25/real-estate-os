@@ -21,7 +21,7 @@ function formatStatValue(value: number, stat: AnimatedStat): string {
 
 export function StatsSection({
   stats,
-  demoLabel = 'Demo Data · Illustrative Figures',
+  demoLabel = 'Illustrative Figures',
 }: StatsSectionProps) {
   const sectionRef = useRef<HTMLDivElement>(null);
 

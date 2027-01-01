@@ -188,8 +188,8 @@ export function CorporateHeader({
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
 
-              <p className="mt-5 text-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
-                Demo Corporate Showcase
+              <p className="mt-5 text-center font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+                Meraki Prop Solutions
               </p>
             </motion.nav>
           </motion.div>

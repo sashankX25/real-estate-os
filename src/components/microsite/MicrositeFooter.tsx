@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { MerakiEmblem, MerakiLogo } from '@/components/brand/MerakiLogo';
-import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { Divider } from '@/components/ui/Divider';
 import { ROUTES } from '@/config/routes';
@@ -36,12 +35,9 @@ export function MicrositeFooter({ project, company, navItems }: MicrositeFooterP
             </p>
             <div className="mt-5 flex flex-wrap gap-2">
               {project.isDemoData ? (
-                <Badge
-                  tone="neutral"
-                  className="border-ink-inverse/20 bg-ink-inverse/5 text-ink-inverse-muted"
-                >
-                  Fictional Demo Microsite
-                </Badge>
+                <span className="inline-flex items-center rounded-sm border border-ink-inverse/20 bg-ink-inverse/5 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-inverse-muted">
+                  Illustrative Project
+                </span>
               ) : null}
             </div>
           </div>
@@ -110,9 +106,11 @@ export function MicrositeFooter({ project, company, navItems }: MicrositeFooterP
           <p>
             © {year} {project.name} · {company.brandName}
           </p>
-          <p className="font-mono text-[11px]">
-            Illustrative demo project — not an actual real estate offering.
-          </p>
+          {project.isDemoData ? (
+            <p className="font-mono text-[11px]">
+              Illustrative project presentation — details are representative and not a formal offering.
+            </p>
+          ) : null}
         </div>
       </Container>
     </footer>

@@ -26,7 +26,7 @@ const supabaseAnonKey = readOptional(import.meta.env.VITE_SUPABASE_ANON_KEY);
 const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
 export const appEnv: AppEnvConfig = {
-  appName: readOptional(import.meta.env.VITE_APP_NAME) || 'Real Estate OS',
+  appName: readOptional(import.meta.env.VITE_APP_NAME) || 'Meraki Prop Solutions',
   appEnv: normalizeEnv(import.meta.env.VITE_APP_ENV),
   siteUrl: readOptional(import.meta.env.VITE_SITE_URL) || 'http://localhost:5173',
   supabaseUrl,

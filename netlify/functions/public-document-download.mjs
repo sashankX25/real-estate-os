@@ -77,7 +77,7 @@ export default async function handler(req) {
           return jsonResponse(
             {
               ok: false,
-              error: `Invalid simulated demo OTP. Enter ${SIMULATED_DEMO_OTP_CODE} (demo verification only).`,
+              error: `Invalid verification code. Enter preview code ${SIMULATED_DEMO_OTP_CODE}.`,
             },
             400,
           );

@@ -94,7 +94,7 @@ export function MicrositeOverview({ project }: MicrositeOverviewProps) {
                 ))}
                 {project.isDemoData ? (
                   <p className="mt-1 text-[11px] text-ink-muted">
-                    Placeholder reference only — not a real regulatory filing.
+                    Illustrative reference only — not an active regulatory filing.
                   </p>
                 ) : null}
               </div>

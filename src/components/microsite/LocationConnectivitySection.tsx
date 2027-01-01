@@ -159,11 +159,11 @@ export function LocationConnectivitySection({
     return {
       viewBoxWidth: SCHEMATIC_VIEWBOX.width,
       viewBoxHeight: SCHEMATIC_VIEWBOX.height,
-      projectLabel: isDemoData ? `${projectName} (Demo)` : projectName,
+      projectLabel: projectName,
       projectPoint: { x: 0.46, y: 0.52 },
-      primaryCorridorLabel: 'Primary Highway (Demo)',
-      secondaryCorridorLabel: 'Arterial Road (Demo)',
-      ringRoadLabel: 'Ring Corridor (Demo)',
+      primaryCorridorLabel: 'Primary Highway',
+      secondaryCorridorLabel: 'Arterial Road',
+      ringRoadLabel: 'Ring Corridor',
       showRegionalInset: true,
       isDemoData,
     };
@@ -273,7 +273,7 @@ export function LocationConnectivitySection({
                 </p>
                 {mapConfig.isDemoData ? (
                   <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
-                    · Illustrative Demo Data
+                    · Illustrative
                   </span>
                 ) : null}
               </div>
@@ -426,20 +426,16 @@ export function LocationConnectivitySection({
               />
               {missingArtworkBlob ? (
                 <p
-                  role="alert"
-                  className="mt-2.5 rounded-sm border border-[#C47958]/40 bg-[#F8EFEA] px-3 py-2 font-mono text-[10.5px] leading-relaxed text-[#5C301E]"
+                  role="note"
+                  className="mt-2.5 font-mono text-[10px] leading-relaxed text-ink-muted"
                 >
-                  Custom map artwork was not found in this browser&apos;s IndexedDB storage. Showing
-                  the fallback schematic at saved dimensions ({mapConfig.viewBoxWidth}×
-                  {mapConfig.viewBoxHeight} px) so route coordinates stay aligned — re-upload or
-                  import JSON in Admin Connectivity Studio to restore the image.
+                  Illustrative regional map displayed · Not to scale.
                 </p>
               ) : null}
               <p className="mt-2.5 font-mono text-[10px] leading-relaxed text-ink-muted">
-                All routes originate from <strong className="font-semibold text-ink">{mapConfig.projectLabel}</strong>{' '}
-                (primary site marker). Route curves reflect saved custom geometry; distances and
-                travel times are admin-entered values from the project site, never computed from SVG
-                geometry.
+                Explore key destinations and travel connections from{' '}
+                <strong className="font-semibold text-ink">{mapConfig.projectLabel}</strong>.
+                Illustrative location map · Not to scale. Travel times are approximate.
               </p>
             </div>
 
@@ -468,10 +464,9 @@ export function LocationConnectivitySection({
                       <p className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#7B5822]">
                         {activeGroup
                           ? `${String(activeGroup.items.length).padStart(2, '0')} ${
-                              activeGroup.items.length === 1 ? 'Place' : 'Places'
+                              activeGroup.items.length === 1 ? 'Destination' : 'Destinations'
                             }`
-                          : 'Directory'}{' '}
-                        · Excl. Site Pin
+                          : 'Nearby Destinations'}
                       </p>
                       <h3 className="mt-1 font-display text-[26px] font-medium leading-tight text-[#1A3128]">
                         {activeGroup
@@ -495,14 +490,17 @@ export function LocationConnectivitySection({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
                         {tour.mode === 'preview'
-                          ? 'Previewing Route'
+                          ? 'Preview'
                           : tour.mode === 'locked'
-                            ? 'Selection Locked'
+                            ? 'Selected'
                             : tour.isEffectivePlaying
                               ? 'Guided Tour'
                               : 'Paused'}{' '}
-                        · {String(tour.tourIndex + 1).padStart(2, '0')}/
-                        {String(tour.tourSequence.length).padStart(2, '0')}
+                        ·{' '}
+                        {tour.tourSequence.length === 0
+                          ? '00'
+                          : String(tour.tourIndex + 1).padStart(2, '0')}
+                        /{String(tour.tourSequence.length).padStart(2, '0')}
                       </span>
                       <div className="flex items-center gap-1">
                         {!reducedMotion && tour.tourSequence.length > 1 ? (
@@ -597,19 +595,6 @@ export function LocationConnectivitySection({
                                 <span className="inline-flex items-center gap-1">
                                   <Navigation className="h-2.5 w-2.5 text-[#7B5822]" aria-hidden="true" />
                                   {lm.distanceKm.toFixed(1)} km
-                                </span>
-                              ) : null}
-                              {lm.routeStatus === 'unlinked' ? (
-                                <span className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-[#84342C]">
-                                  No route linked
-                                </span>
-                              ) : lm.routeStatus === 'missing' ? (
-                                <span className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-[#84342C]">
-                                  Route missing
-                                </span>
-                              ) : lm.routeStatus === 'insufficient' ? (
-                                <span className="text-[9.5px] font-medium uppercase tracking-[0.06em] text-[#84342C]">
-                                  &lt;2 pts
                                 </span>
                               ) : null}
                             </div>
@@ -716,7 +701,7 @@ export function LocationConnectivitySection({
                     At a Glance
                   </p>
                   {mapConfig.isDemoData ? (
-                    <p className="mt-0.5 font-mono text-[9.5px] text-ink-muted">Illustrative Demo</p>
+                    <p className="mt-0.5 font-mono text-[9.5px] text-ink-muted">Illustrative</p>
                   ) : null}
                 </div>
 

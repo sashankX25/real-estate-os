@@ -53,7 +53,6 @@ export function ProjectMicrositePage({
   );
   const [loading, setLoading] = useState(!overrideProject);
   const [errorKind, setErrorKind] = useState<'not-found' | 'server' | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const loadPublished = useCallback(async () => {
     if (overrideProject) {
@@ -72,7 +71,6 @@ export function ProjectMicrositePage({
 
     setLoading(true);
     setErrorKind(null);
-    setErrorMessage(null);
 
     const [projRes, siteRes] = await Promise.all([
       PublicCmsApi.getProject(projectSlug),
@@ -88,7 +86,6 @@ export function ProjectMicrositePage({
       setProject(null);
       setConnectivity(null);
       setErrorKind(projRes.status === 404 ? 'not-found' : 'server');
-      setErrorMessage(projRes.error);
       setLoading(false);
       return;
     }
@@ -147,7 +144,7 @@ export function ProjectMicrositePage({
       introduction: project.overviewParagraphs?.[0] ?? project.summary,
       description: project.overviewParagraphs?.[1],
       locationLabel: project.locationLabel,
-      demoLabel: project.isDemoData ? 'Demo Data' : undefined,
+      demoLabel: project.isDemoData ? 'Illustrative Project' : undefined,
       highlights: project.highlights,
       stats: project.stats,
       cta: { label: project.heroCtaLabel || 'Enquire Now', href: '#enquire' },
@@ -160,7 +157,7 @@ export function ProjectMicrositePage({
       <AppShell>
         <div className="flex min-h-[60svh] items-center justify-center gap-2.5 bg-canvas font-mono text-xs uppercase tracking-[0.14em] text-ink-muted">
           <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
-          Loading published project…
+          Loading project…
         </div>
       </AppShell>
     );
@@ -173,10 +170,10 @@ export function ProjectMicrositePage({
           <Container width="narrow" className="text-center">
             <AlertCircle className="mx-auto h-8 w-8 text-[#B35D3B]" aria-hidden="true" />
             <h1 className="mt-4 font-display text-4xl font-medium text-ink sm:text-5xl">
-              Project content unavailable.
+              Project temporarily unavailable.
             </h1>
             <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-ink-secondary">
-              {errorMessage || 'Unable to reach the shared database API.'}
+              We are momentarily unable to load this presentation. Please try again shortly.
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Button variant="primary" onClick={() => void loadPublished()}>
@@ -203,17 +200,14 @@ export function ProjectMicrositePage({
         <Section tone="canvas" spacing="spacious">
           <Container width="narrow" className="text-center">
             <p className="font-mono text-xs uppercase tracking-[0.16em] text-accent">
-              404 · Unknown or Unpublished Project
+              404 · Not Found
             </p>
             <h1 className="mt-4 font-display text-4xl font-medium text-ink sm:text-5xl">
-              Project microsite not found.
+              Project not found.
             </h1>
             <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-ink-secondary sm:text-base">
-              We could not locate a published project matching{' '}
-              <code className="rounded-xs bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-ink">
-                {projectSlug}
-              </code>
-              . Draft and unpublished projects remain hidden until published live.
+              We could not find the development you are looking for. Return to the portfolio to
+              explore available addresses.
             </p>
             <Link
               to={ROUTES.root}
@@ -237,8 +231,8 @@ export function ProjectMicrositePage({
   const hasSplitHighlights = Boolean(highlightsData && (highlightsData.slides?.length ?? 0) > 0);
   const locationInfo = project.location ?? {
     addressLine: '',
-    corridorSummary: 'Interactive regional connectivity originating from the project site location.',
-    mapPlaceholderNote: 'Illustrative schematic map — distances and travel times are admin-entered.',
+    corridorSummary: 'Explore important destinations and travel connections from the project location.',
+    mapPlaceholderNote: 'Illustrative location map · Not to scale.',
     landmarks: [],
   };
 

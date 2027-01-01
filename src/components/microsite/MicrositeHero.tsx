@@ -89,7 +89,7 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
                   tone="neutral"
                   className="border-ink-inverse/35 bg-surface-deep/55 text-ink-inverse/90 backdrop-blur-xs"
                 >
-                  Fictional Demo Project
+                  Illustrative Project
                 </Badge>
               ) : null}
             </motion.div>

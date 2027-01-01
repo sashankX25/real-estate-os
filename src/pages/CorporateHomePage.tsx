@@ -69,7 +69,7 @@ export function CorporateHomePage() {
           <Container>
             <div className="flex items-center justify-center gap-2.5 py-16 font-mono text-xs uppercase tracking-[0.12em] text-ink-muted">
               <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
-              Loading published portfolio…
+              Loading portfolio…
             </div>
           </Container>
         </Section>
@@ -82,9 +82,12 @@ export function CorporateHomePage() {
             >
               <AlertCircle className="mx-auto h-6 w-6 text-[#B35D3B]" aria-hidden="true" />
               <p className="mt-3 font-display text-2xl font-medium text-ink">
-                Unable to load published projects
+                Portfolio temporarily unavailable
               </p>
-              <p className="mt-2 text-xs leading-relaxed">{error}</p>
+              <p className="mt-2 text-xs leading-relaxed">
+                We are momentarily unable to load our current developments. Please try again in a
+                moment.
+              </p>
               <Button variant="secondary" size="sm" className="mt-4" onClick={() => void loadPublicSite()}>
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Retry</span>
@@ -97,10 +100,11 @@ export function CorporateHomePage() {
           <Container width="narrow" className="text-center">
             <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">Portfolio</p>
             <h2 className="mt-3 font-display text-3xl font-medium text-ink">
-              No projects published yet.
+              Upcoming developments coming soon.
             </h2>
             <p className="mt-2 text-sm text-ink-secondary">
-              Publish a project inside Meraki Prop Solutions Admin CMS to make it live here.
+              Our curated portfolio will be unveiled shortly. Reach out to our advisory team for
+              private previews.
             </p>
           </Container>
         </Section>

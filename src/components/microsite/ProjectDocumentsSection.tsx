@@ -64,7 +64,7 @@ export function ProjectDocumentsSection({
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
                 Project Dossier &amp; Downloads
               </p>
-              {isDemoData ? <Badge tone="neutral">Demo Documents</Badge> : null}
+              {isDemoData ? <Badge tone="neutral">Illustrative</Badge> : null}
             </div>
             <h2 className="mt-2 font-display text-3xl font-medium text-ink sm:text-4xl">
               Brochures, plans &amp; schedules.
@@ -90,16 +90,16 @@ export function ProjectDocumentsSection({
                     {DOC_TYPE_LABEL[doc.type]}
                   </span>
                   {doc.accessMode === 'free' ? (
-                    <Badge tone="neutral" className="text-[9px]">Free Download</Badge>
+                    <Badge tone="neutral" className="text-[9px]">Open Download</Badge>
                   ) : doc.accessMode === 'otp' ? (
                     <Badge tone="accent" className="text-[9px]">
                       <ShieldCheck className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                      Demo OTP
+                      Verification
                     </Badge>
                   ) : (
                     <Badge tone="accent" className="text-[9px]">
                       <Lock className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                      Enquiry Gate
+                      Registration
                     </Badge>
                   )}
                 </div>
@@ -116,7 +116,7 @@ export function ProjectDocumentsSection({
 
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                 <span className="truncate font-mono text-[10px] text-ink-muted">
-                  {doc.fileSizeBytes ? formatBytes(doc.fileSizeBytes) : doc.fileName || 'Demo Asset'}
+                  {doc.fileSizeBytes ? formatBytes(doc.fileSizeBytes) : doc.fileName || 'Project Brief'}
                 </span>
                 <Button
                   variant={doc.accessMode === 'free' ? 'secondary' : 'primary'}
@@ -134,7 +134,7 @@ export function ProjectDocumentsSection({
                       ? 'Download'
                       : doc.accessMode === 'otp'
                         ? 'Verify & Download'
-                        : 'Unlock'}
+                        : 'Request Document'}
                   </span>
                 </Button>
               </div>
@@ -143,9 +143,7 @@ export function ProjectDocumentsSection({
         </div>
 
         <p className="mt-4 font-mono text-[10px] text-ink-muted">
-          • Protected documents (`Enquiry` / `Demo OTP`) never expose unrestricted public URLs in
-          DOM markup. Phase 4 OTP is simulated locally for review; real OTP and signed Storage URLs
-          arrive in Phases 5–6.
+          Selected documents require brief contact registration before download.
         </p>
       </Container>
 

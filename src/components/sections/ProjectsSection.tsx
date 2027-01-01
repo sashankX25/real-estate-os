@@ -111,7 +111,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
 
           <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
             {projects.some((p) => p.isDemoData) ? (
-              <Badge tone="neutral">Illustrative Demo Portfolio</Badge>
+              <Badge tone="neutral">Illustrative Portfolio</Badge>
             ) : null}
             <div className="flex items-center gap-1.5">
               <button
@@ -265,9 +265,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone={status.tone}>{status.label}</Badge>
                         {project.featured ? (
-                          <Badge tone="accent">
-                            {project.isDemoData ? 'Featured Demo' : 'Featured'}
-                          </Badge>
+                          <Badge tone="accent">Featured</Badge>
                         ) : null}
                       </div>
 

@@ -307,7 +307,7 @@ export function ConnectivitySvgMap({
               ) : effectiveMode === 'locked' ? (
                 <span className="inline-flex items-center gap-0.5 rounded-xs bg-accent-soft px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-accent">
                   <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                  Locked
+                  Selected
                 </span>
               ) : null}
               {landmark.distanceVerified ? (
@@ -317,21 +317,8 @@ export function ConnectivitySvgMap({
                 </span>
               ) : isDemoData ? (
                 <Badge tone="neutral" className="py-0 text-[9px]">
-                  Demo
+                  Illustrative
                 </Badge>
-              ) : null}
-              {landmark.routeStatus === 'unlinked' ? (
-                <span className="rounded-xs bg-[#F6E7E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#84342C]">
-                  No route linked
-                </span>
-              ) : landmark.routeStatus === 'missing' ? (
-                <span className="rounded-xs bg-[#F6E7E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#84342C]">
-                  Route missing
-                </span>
-              ) : landmark.routeStatus === 'insufficient' ? (
-                <span className="rounded-xs bg-[#F6E7E5] px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.06em] text-[#84342C]">
-                  &lt; 2 waypoints
-                </span>
               ) : null}
             </div>
             <h3 className="mt-0.5 font-display text-[22px] font-medium leading-tight text-ink">
@@ -415,12 +402,12 @@ export function ConnectivitySvgMap({
             aria-hidden="true"
           />
           <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-[#1A3128] sm:hidden">
-            {mapConfig.artworkUrl ? 'Custom Map' : 'Demo Map'}
+            {mapConfig.artworkUrl ? 'Location Map' : 'Illustrative Map'}
           </span>
           <span className="hidden font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-[#1A3128]/90 sm:inline">
             {mapConfig.artworkUrl
-              ? 'Custom Map · Normalized Overlay'
-              : 'Illustrative Regional Map · Demo'}
+              ? 'Illustrative Location Map · Not to Scale'
+              : 'Illustrative Map · Not to Scale'}
           </span>
         </div>
 
@@ -925,7 +912,7 @@ export function ConnectivitySvgMap({
             ) : (
               <p className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-secondary">
                 <MapPin className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                <span>Hover a marker or row to preview · Click to lock</span>
+                <span>Select a destination to view its route and travel time.</span>
               </p>
             )}
           </AnimatePresence>

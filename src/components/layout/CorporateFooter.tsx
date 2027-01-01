@@ -1,7 +1,5 @@
-import { Link } from 'react-router-dom';
 import { ArrowUpRight, Mail, MapPin, Phone } from 'lucide-react';
 import { MerakiLogo } from '@/components/brand/MerakiLogo';
-import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { Divider } from '@/components/ui/Divider';
 import { ROUTES } from '@/config/routes';
@@ -50,12 +48,9 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
 
             {company.isDemoData ? (
               <div className="mt-6">
-                <Badge
-                  tone="neutral"
-                  className="border-ink-inverse/20 bg-ink-inverse/5 text-ink-inverse-muted"
-                >
-                  Demo Mode · Local Browser Data
-                </Badge>
+                <span className="inline-flex items-center rounded-sm border border-ink-inverse/20 bg-ink-inverse/5 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-inverse-muted">
+                  Illustrative Presentation
+                </span>
               </div>
             ) : null}
           </div>
@@ -83,15 +78,6 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
                 >
                   Enquire
                 </a>
-              </li>
-              <li>
-                <Link
-                  to={ROUTES.admin.login}
-                  className="inline-flex items-center gap-1 text-ink-inverse-muted transition-colors hover:text-ink-inverse"
-                >
-                  <span>Admin Demo</span>
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
               </li>
             </ul>
           </div>
@@ -134,8 +120,8 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
               </ul>
             ) : (
               <p className="mt-5 text-xs leading-relaxed text-ink-inverse-muted">
-                Contact details are not configured yet. Set verified address, phone, and email
-                inside Admin CMS → Company Settings.
+                Connect with our advisory team via the enquiry form to receive direct office and
+                project contact details.
               </p>
             )}
 
@@ -164,9 +150,11 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
           <p>
             © {year} {company.legalName}.
           </p>
-          <p className="font-mono text-[11px] tracking-[0.04em]">
-            Demo showcase — project figures and listings are illustrative.
-          </p>
+          {company.isDemoData ? (
+            <p className="font-mono text-[11px] tracking-[0.04em]">
+              Illustrative portfolio presentation — figures and imagery are representative.
+            </p>
+          ) : null}
         </div>
       </Container>
     </footer>

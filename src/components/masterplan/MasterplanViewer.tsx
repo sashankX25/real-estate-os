@@ -81,7 +81,7 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
               Interactive Masterplan
             </p>
-            {config.isDemoData ? <Badge tone="neutral">Demo SVG Markers</Badge> : null}
+            {config.isDemoData ? <Badge tone="neutral">Illustrative Layout</Badge> : null}
           </div>
           <h2 className="mt-3 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
             {config.title}

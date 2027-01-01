@@ -38,9 +38,9 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-                Masterplan Preview
+                Masterplan
               </p>
-              <Badge tone="neutral">Static Preview · Phase 2</Badge>
+              <Badge tone="neutral">Concept Layout</Badge>
             </div>
             <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
               {masterplan.title}
@@ -77,7 +77,7 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            aria-label="Open full view of static masterplan preview"
+            aria-label="Open full view of masterplan"
             className="block w-full cursor-pointer overflow-hidden rounded-xs focus-visible:outline-offset-4"
           >
             <img
@@ -109,7 +109,7 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
             key="masterplan-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Full view masterplan preview"
+            aria-label="Full view masterplan"
             initial={reducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reducedMotion ? undefined : { opacity: 0 }}
@@ -119,7 +119,7 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
           >
             <div className="flex w-full max-w-6xl items-center justify-between gap-4 pb-4 text-ink-inverse">
               <span className="font-mono text-xs uppercase tracking-[0.12em] text-ink-inverse-muted">
-                {masterplan.title} · Static Preview
+                {masterplan.title} · Concept Layout
               </span>
               <button
                 type="button"

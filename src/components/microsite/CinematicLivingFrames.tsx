@@ -417,7 +417,7 @@ export function CinematicLivingFrames({
                 </p>
                 {isDemoData ? (
                   <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
-                    · Demo
+                    · Illustrative
                   </span>
                 ) : null}
               </div>

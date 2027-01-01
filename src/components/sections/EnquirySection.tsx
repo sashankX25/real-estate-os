@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
@@ -180,14 +179,10 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
               </div>
             ) : (
               <p className="mt-8 border-t border-border pt-6 text-xs leading-relaxed text-ink-muted">
-                Direct office address, phone, and email can be configured inside Admin CMS →
-                Company Settings.
+                Submit an enquiry and our advisory desk will share direct office contact details and
+                project documentation.
               </p>
             )}
-
-            <div className="mt-6">
-              <Badge tone="accent">Private Shared Inbox</Badge>
-            </div>
           </div>
 
           <div className="lg:col-span-7">
@@ -207,7 +202,7 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                   </h3>
                   <p className="mt-3 text-sm leading-relaxed text-ink-secondary sm:text-base">
                     Your enquiry for <strong className="font-semibold text-ink">{receipt.projectLabel}</strong>{' '}
-                    has been securely saved in our shared enquiry inbox. Our team will follow up
+                    has been received by the {company.brandName} advisory team. We will follow up
                     shortly.
                   </p>
                   <p className="mt-4 inline-flex rounded-sm border border-border bg-surface-muted px-3 py-1.5 font-mono text-xs text-ink">
@@ -312,7 +307,7 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                         <option value="">General Advisory / Mandate</option>
                         {projects.map((project) => (
                           <option key={project.id} value={project.id}>
-                            {project.name} (Demo)
+                            {project.name}
                           </option>
                         ))}
                       </select>

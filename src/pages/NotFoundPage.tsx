@@ -7,19 +7,19 @@ import { useDocumentMeta } from '@/hooks';
 export function NotFoundPage() {
   useDocumentMeta({
     title: `Page Not Found — ${siteMeta.name}`,
-    description: 'The requested page is not active in this phase.',
+    description: 'The requested page could not be found.',
   });
 
   return (
     <Section tone="canvas" spacing="spacious">
       <Container width="narrow" className="text-center">
-        <p className="font-mono text-xs uppercase tracking-[0.16em] text-accent">404 · Route Inactive</p>
+        <p className="font-mono text-xs uppercase tracking-[0.16em] text-accent">404 · Not Found</p>
         <h1 className="mt-4 font-display text-4xl font-medium text-ink sm:text-5xl">
-          This route is not yet active.
+          Page not found.
         </h1>
         <p className="mx-auto mt-4 max-w-lg text-sm leading-relaxed text-ink-secondary sm:text-base">
-          Individual project microsites and admin CMS routes arrive in upcoming phases. Return to
-          the corporate homepage.
+          The page you are looking for could not be found or may have moved. Return to our homepage
+          to explore Meraki Prop Solutions.
         </p>
         <Link
           to={ROUTES.root}

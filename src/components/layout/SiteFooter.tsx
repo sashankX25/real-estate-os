@@ -18,7 +18,7 @@ export function SiteFooter({ brandName, note, version, className }: SiteFooterPr
           <span className="font-medium text-ink-secondary">{brandName}</span> · {note}
         </p>
         <p className="font-mono text-[11px] tracking-[0.04em] text-ink-muted">
-          v{version} · © {year}
+          {version ? `v${version} · ` : ''}© {year}
         </p>
       </Container>
     </footer>

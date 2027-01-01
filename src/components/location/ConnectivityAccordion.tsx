@@ -31,8 +31,8 @@ export interface ConnectivityAccordionProps {
 
 const MODE_LABEL: Record<ConnectivitySelectionMode, string> = {
   tour: 'Guided Tour',
-  preview: 'Hover Preview',
-  locked: 'Selection Locked',
+  preview: 'Preview',
+  locked: 'Selected',
   idle: 'Explore',
 };
 
