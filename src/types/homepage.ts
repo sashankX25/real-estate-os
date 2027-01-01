@@ -33,6 +33,40 @@ export interface HomepageHeroConfig {
   readonly caption: string;
 }
 
+export interface HomepagePillar {
+  readonly label: string;
+  readonly value: string;
+}
+
+export interface HomepageStatItem {
+  readonly id: string;
+  readonly target: number;
+  readonly decimals?: number;
+  readonly prefix?: string;
+  readonly suffix: string;
+  readonly label: string;
+  readonly detail: string;
+  /** Internal CMS verification/source note (never shown publicly). */
+  readonly sourceNote?: string;
+  readonly enabled?: boolean;
+}
+
+export interface HomepageExpertiseItem {
+  readonly id: string;
+  readonly number: string;
+  readonly title: string;
+  readonly summary: string;
+  readonly icon: 'compass' | 'building' | 'handshake' | 'shield';
+  readonly deliverable: string;
+  readonly enabled?: boolean;
+}
+
+export interface HomepageShowcaseHighlight {
+  readonly id: string;
+  readonly label: string;
+  readonly text: string;
+}
+
 export interface HomepageSectionConfig {
   readonly id: HomepageSectionId;
   readonly label: string;
@@ -41,6 +75,7 @@ export interface HomepageSectionConfig {
   readonly headline?: string;
   readonly description?: string;
   readonly paragraphs?: readonly string[];
+  readonly pillars?: readonly HomepagePillar[];
   readonly image?: Pick<MediaAsset, 'url' | 'alt' | 'width' | 'height'>;
 }
 
@@ -84,11 +119,21 @@ export interface FeaturedProjectPopupConfig {
   readonly frequency: PopupFrequency;
 }
 
+export interface HomepageSeoConfig {
+  readonly title: string;
+  readonly description: string;
+}
+
 export interface HomepageConfig {
   readonly hero: HomepageHeroConfig;
   readonly sections: readonly HomepageSectionConfig[];
+  readonly stats: readonly HomepageStatItem[];
+  readonly expertiseItems: readonly HomepageExpertiseItem[];
+  readonly showcaseHighlights: readonly HomepageShowcaseHighlight[];
+  readonly showcaseSlides: readonly MediaAsset[];
   readonly featuredProjects: HomepageFeaturedProjectsConfig;
   readonly contact: HomepageContactConfig;
   readonly footer: HomepageFooterConfig;
   readonly featuredPopup: FeaturedProjectPopupConfig;
+  readonly seo: HomepageSeoConfig;
 }

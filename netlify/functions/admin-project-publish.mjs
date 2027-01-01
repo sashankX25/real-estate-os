@@ -90,6 +90,59 @@ export default async function handler(req, context) {
     const draftPayload = projectRow.draft_payload || {};
     const nextStatus = projectRow.status === 'archived' ? 'ongoing' : projectRow.status || 'ongoing';
 
+    // Block illustrative demo projects from being published live in production.
+    if (draftPayload.isDemoData === true && process.env.ALLOW_DEMO_PUBLISH !== '1') {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'DEMO_PROJECT_BLOCKED',
+          error:
+            'Illustrative demo projects cannot be published live in production. Create a verified project or update its status after reviewing all details.',
+        },
+        400,
+      );
+    }
+
+    // Publishing readiness checklist — prevent blank/placeholder drafts from going live.
+    const cleanName = String(projectRow.name || draftPayload.name || '').trim();
+    const cleanSlug = String(projectRow.slug || draftPayload.slug || '').trim();
+    const placeholderNames = ['new project', 'new project draft', 'untitled project'];
+    const missingFields = [];
+    if (!cleanName || placeholderNames.includes(cleanName.toLowerCase())) {
+      missingFields.push('Project name (replace placeholder name)');
+    }
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug)) {
+      missingFields.push('Valid URL slug (lowercase letters, numbers, hyphens)');
+    }
+    const hasOverview = Boolean(
+      String(draftPayload.summary || '').trim() ||
+        (Array.isArray(draftPayload.overviewParagraphs) &&
+          draftPayload.overviewParagraphs.some((p) => String(p || '').trim())),
+    );
+    if (!hasOverview) {
+      missingFields.push('Project summary or overview paragraph');
+    }
+    if (!String(draftPayload.heroMedia?.url || '').trim()) {
+      missingFields.push('Hero image');
+    }
+    if (!String(draftPayload.seo?.title || '').trim()) {
+      missingFields.push('SEO title');
+    }
+    if (!String(draftPayload.seo?.description || '').trim()) {
+      missingFields.push('SEO description');
+    }
+    if (missingFields.length > 0) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'PUBLISH_CHECKLIST_FAILED',
+          missingFields,
+          error: `Complete required fields before publishing live: ${missingFields.join(', ')}.`,
+        },
+        400,
+      );
+    }
+
     // Publish sanitized snapshot (private document URLs stripped!).
     const publishedPayload = {
       ...draftPayload,

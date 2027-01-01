@@ -78,8 +78,10 @@ export function AdminProjectsPage() {
   });
 
   const handleCreate = async () => {
+    const name = window.prompt('Enter the new project name:')?.trim();
+    if (!name) return;
     setBusyId('new');
-    const res = await AdminCmsApi.createProject({ name: 'New Project' });
+    const res = await AdminCmsApi.createProject({ name });
     setBusyId(null);
     if (!res.ok) {
       setFeedback({ kind: 'error', text: res.error });

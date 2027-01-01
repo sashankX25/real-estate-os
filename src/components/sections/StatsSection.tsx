@@ -7,7 +7,8 @@ import { gsap, withScrollMotion } from '@/lib/motion';
 
 export interface StatsSectionProps {
   readonly stats: readonly AnimatedStat[];
-  readonly demoLabel?: string;
+  readonly eyebrow?: string;
+  readonly badgeLabel?: string;
 }
 
 function formatStatValue(value: number, stat: AnimatedStat): string {
@@ -21,11 +22,13 @@ function formatStatValue(value: number, stat: AnimatedStat): string {
 
 export function StatsSection({
   stats,
-  demoLabel = 'Illustrative Figures',
+  eyebrow = 'Track Record',
+  badgeLabel,
 }: StatsSectionProps) {
   const sectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (stats.length === 0) return;
     return withScrollMotion(sectionRef.current, () => {
       const counters = sectionRef.current?.querySelectorAll<HTMLElement>('[data-stat-index]');
       if (!counters) return;
@@ -56,6 +59,8 @@ export function StatsSection({
     });
   }, [stats]);
 
+  if (stats.length === 0) return null;
+
   return (
     <Section
       aria-label="Key figures"
@@ -67,9 +72,9 @@ export function StatsSection({
         <div ref={sectionRef}>
           <div className="mb-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-ink-muted">
-              Track Record Snapshot
+              {eyebrow}
             </p>
-            <Badge tone="accent">{demoLabel}</Badge>
+            {badgeLabel ? <Badge tone="accent">{badgeLabel}</Badge> : null}
           </div>
 
           <dl className="grid grid-cols-1 gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0 lg:divide-x lg:divide-border-strong/60">

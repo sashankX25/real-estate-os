@@ -13,6 +13,7 @@ export const config = {
 
 const PHONE_REGEX = /^[+\d][\d\s-]{8,18}\d$/;
 const SIMULATED_DEMO_OTP_CODE = '482910';
+const ALLOW_SIMULATED_OTP = process.env.ALLOW_SIMULATED_OTP === '1';
 
 export default async function handler(req) {
   if (req.method !== 'POST') {
@@ -38,12 +39,17 @@ export default async function handler(req) {
   }
 
   try {
-    // Confirm the document belongs to a published project (or look up metadata in project_documents).
+    // Confirm the document belongs to a published non-demo project (or look up metadata in project_documents).
     const projectRows = await restRequest(db.config, 'projects', {
       query: `select=id,name,published,status,published_payload&id=eq.${encodeURIComponent(projectId)}&limit=1`,
     });
     const projectRow = Array.isArray(projectRows) ? projectRows[0] : null;
-    if (!projectRow || !projectRow.published || projectRow.status === 'archived') {
+    if (
+      !projectRow ||
+      !projectRow.published ||
+      projectRow.status === 'archived' ||
+      (projectRow.published_payload?.isDemoData === true && process.env.ALLOW_DEMO_PUBLIC !== '1')
+    ) {
       return jsonResponse({ ok: false, error: 'Document is unavailable for unpublished projects.' }, 404);
     }
 
@@ -64,6 +70,17 @@ export default async function handler(req) {
     let verificationStatus = 'not-required';
     let leadId = null;
 
+    if (accessMode === 'otp' && !ALLOW_SIMULATED_OTP) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'OTP_NOT_ENABLED',
+          error: 'SMS verification is not currently enabled. Please use the enquiry form to request this document.',
+        },
+        503,
+      );
+    }
+
     if (accessMode === 'enquiry' || accessMode === 'otp') {
       if (fullName.length < 2 || !PHONE_REGEX.test(phone)) {
         return jsonResponse(
@@ -77,7 +94,7 @@ export default async function handler(req) {
           return jsonResponse(
             {
               ok: false,
-              error: `Invalid verification code. Enter preview code ${SIMULATED_DEMO_OTP_CODE}.`,
+              error: 'Invalid verification code.',
             },
             400,
           );
@@ -113,6 +130,31 @@ export default async function handler(req) {
       });
     }
 
+    // Resolve download URL before logging free-download completion.
+    let downloadUrl = null;
+    const bucket = dbDoc?.storage_bucket || fallbackDoc?.storageBucket;
+    const path = dbDoc?.storage_path || fallbackDoc?.storagePath;
+    if (bucket && path) {
+      if (accessMode === 'free' && bucket === PUBLIC_MEDIA_BUCKET) {
+        downloadUrl = buildPublicStorageUrl(db.config, bucket, path);
+      } else {
+        downloadUrl = await storageCreateSignedUrl(db.config, bucket, path, 120);
+      }
+    } else if (accessMode === 'free' && (dbDoc?.public_url || fallbackDoc?.publicUrl)) {
+      downloadUrl = dbDoc?.public_url || fallbackDoc?.publicUrl;
+    }
+
+    if (accessMode === 'free' && !downloadUrl) {
+      return jsonResponse(
+        {
+          ok: false,
+          code: 'FILE_UNAVAILABLE',
+          error: 'This document file is currently unavailable online. Please submit an enquiry to request it.',
+        },
+        404,
+      );
+    }
+
     const dlId = `dl-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     await restRequest(db.config, 'document_downloads', {
       method: 'POST',
@@ -132,20 +174,6 @@ export default async function handler(req) {
       },
       prefer: 'return=minimal',
     });
-
-    // Return short-lived signed URL for private storage assets, or public URL strictly for free docs.
-    let downloadUrl = null;
-    const bucket = dbDoc?.storage_bucket || fallbackDoc?.storageBucket;
-    const path = dbDoc?.storage_path || fallbackDoc?.storagePath;
-    if (bucket && path) {
-      if (accessMode === 'free' && bucket === PUBLIC_MEDIA_BUCKET) {
-        downloadUrl = buildPublicStorageUrl(db.config, bucket, path);
-      } else {
-        downloadUrl = await storageCreateSignedUrl(db.config, bucket, path, 120);
-      }
-    } else if (accessMode === 'free' && (dbDoc?.public_url || fallbackDoc?.publicUrl)) {
-      downloadUrl = dbDoc?.public_url || fallbackDoc?.publicUrl;
-    }
 
     return jsonResponse({
       ok: true,

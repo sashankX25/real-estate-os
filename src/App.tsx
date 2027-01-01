@@ -132,14 +132,6 @@ export function App() {
         <Routes>
           <Route path={ROUTES.root} element={<CorporateHomePage />} />
           <Route path="/projects/:projectSlug" element={<ProjectMicrositePage />} />
-          <Route
-            path={ROUTES.status}
-            element={
-              <AppShell>
-                <HealthHomePage />
-              </AppShell>
-            }
-          />
 
           {/* Lazy-loaded Admin CMS routes protected by server-side Netlify Function sessions */}
           <Route element={<AdminAuthBoundary />}>
@@ -205,6 +197,14 @@ export function App() {
               }
             />
             <Route path={ROUTES.admin.homepagePreview} element={<AdminHomepagePreviewPage />} />
+            <Route
+              path={ROUTES.admin.status}
+              element={
+                <ProtectedAdminPage>
+                  <HealthHomePage />
+                </ProtectedAdminPage>
+              }
+            />
           </Route>
 
           {/* Dev-only standalone editor prototypes */}

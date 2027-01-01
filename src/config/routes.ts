@@ -30,6 +30,7 @@ export const ROUTES = {
     settings: '/admin/settings',
     homepage: '/admin/homepage',
     homepagePreview: '/admin/homepage/preview',
+    status: '/admin/status',
   },
   dev: {
     masterplanEditor: '/dev/masterplan-editor',

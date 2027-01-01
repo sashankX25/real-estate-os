@@ -16,6 +16,7 @@ export interface ApiErrorResult {
   readonly status: number;
   readonly code?: string;
   readonly error: string;
+  readonly missingFields?: readonly string[];
   readonly flaggedRoutes?: readonly { readonly id: string; readonly name: string }[];
 }
 
@@ -37,6 +38,9 @@ async function parseApiResponse<T>(res: Response): Promise<ApiResult<T>> {
         typeof payload.error === 'string'
           ? payload.error
           : `Request failed (HTTP ${res.status}).`,
+      missingFields: Array.isArray(payload.missingFields)
+        ? (payload.missingFields as string[])
+        : undefined,
       flaggedRoutes: Array.isArray(payload.flaggedRoutes)
         ? (payload.flaggedRoutes as { id: string; name: string }[])
         : undefined,

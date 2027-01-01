@@ -1,12 +1,12 @@
 import {
   CORPORATE_NAV_ITEMS,
-  DEMO_COMPANY_PROFILE,
+  EXPERTISE_ITEMS,
   HERO_CONTENT,
   OVERVIEW_CONTENT,
   SHOWCASE_CONTENT,
 } from '@/data/corporate';
 import { ROUTES } from '@/config/routes';
-import type { HomepageConfig, HomepageSectionConfig, HomepageSectionId } from '@/types';
+import type { CompanyProfile, HomepageConfig, HomepageSectionConfig, HomepageSectionId } from '@/types';
 
 const DEFAULT_SECTION_IDS: readonly HomepageSectionId[] = [
   'overview',
@@ -16,6 +16,31 @@ const DEFAULT_SECTION_IDS: readonly HomepageSectionId[] = [
   'showcase',
   'enquire',
 ];
+
+const DEFAULT_COMPANY_SUMMARY =
+  'A real estate development and mandate house presenting plotted sanctuaries, courtyard residences, and boutique commercial addresses.';
+
+export const DEFAULT_PUBLIC_COMPANY: CompanyProfile = {
+  id: 'company-meraki',
+  legalName: 'Meraki Prop Solutions',
+  brandName: 'Meraki Prop Solutions',
+  tagline: 'Real Estate Development & Mandate',
+  summary: DEFAULT_COMPANY_SUMMARY,
+  metrics: [],
+  contact: {
+    phone: '',
+    email: '',
+    officeAddress: '',
+    socialLinks: [],
+  },
+  seo: {
+    title: 'Meraki Prop Solutions — Real Estate Development & Mandate',
+    description:
+      'Curated real estate development, mandate advisory, and project presentations by Meraki Prop Solutions.',
+  },
+  brandPreset: 'meraki',
+  isDemoData: false,
+};
 
 export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
   hero: {
@@ -27,7 +52,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
     image: { ...HERO_CONTENT.image },
     focalPoint: '50% 50%',
     overlayOpacity: 0.6,
-    caption: HERO_CONTENT.caption,
+    caption: "Artist's impression",
   },
   sections: [
     {
@@ -38,14 +63,15 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
       headline: OVERVIEW_CONTENT.headline,
       description: '',
       paragraphs: [...OVERVIEW_CONTENT.paragraphs],
+      pillars: OVERVIEW_CONTENT.pillars.map((p) => ({ label: p.label, value: p.value })),
       image: { ...OVERVIEW_CONTENT.image },
     },
     {
       id: 'stats',
-      label: 'Track Record Snapshot',
+      label: 'Company Metrics',
       enabled: true,
-      eyebrow: 'Track Record Snapshot',
-      headline: 'Illustrative Figures',
+      eyebrow: 'Track Record',
+      headline: 'Verified Figures',
     },
     {
       id: 'projects',
@@ -82,6 +108,11 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
         'Request project briefs, schedule a guided advisory call, or discuss an exclusive development mandate.',
     },
   ],
+  // Strictly EMPTY by default — fictional demo statistics must never display in production.
+  stats: [],
+  expertiseItems: EXPERTISE_ITEMS.map((item) => ({ ...item, enabled: true })),
+  showcaseHighlights: SHOWCASE_CONTENT.highlights.map((h) => ({ ...h })),
+  showcaseSlides: [...SHOWCASE_CONTENT.slides],
   featuredProjects: {
     enabled: true,
     items: [],
@@ -97,7 +128,7 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
     officeAddress: '',
   },
   footer: {
-    introduction: DEMO_COMPANY_PROFILE.summary,
+    introduction: DEFAULT_COMPANY_SUMMARY,
     copyrightText: '',
     links: [
       ...CORPORATE_NAV_ITEMS.map((item) => ({ label: item.label, href: item.href })),
@@ -115,11 +146,16 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
     delaySeconds: 4,
     frequency: 'once_per_session',
   },
+  seo: {
+    title: 'Meraki Prop Solutions — Real Estate Development & Mandate',
+    description:
+      'Curated real estate development, mandate advisory, and project presentations by Meraki Prop Solutions.',
+  },
 };
 
 /**
- * Safely merges partial or previously stored HomepageConfig JSON onto DEFAULT_HOMEPAGE_CONFIG
- * so new fields never cause undefined crashes and popup defaults strictly to OFF.
+ * Safely merges partial or previously stored HomepageConfig JSON onto DEFAULT_HOMEPAGE_CONFIG.
+ * Guarantees no demo metrics or popup ever activate accidentally.
  */
 export function mergeHomepageConfig(raw: unknown): HomepageConfig {
   if (!raw || typeof raw !== 'object') return DEFAULT_HOMEPAGE_CONFIG;
@@ -138,6 +174,8 @@ export function mergeHomepageConfig(raw: unknown): HomepageConfig {
         image: s.image?.url ? s.image : def.image,
         paragraphs:
           Array.isArray(s.paragraphs) && s.paragraphs.length > 0 ? s.paragraphs : def.paragraphs,
+        pillars:
+          Array.isArray(s.pillars) && s.pillars.length > 0 ? s.pillars : def.pillars,
       });
     }
   }
@@ -178,6 +216,19 @@ export function mergeHomepageConfig(raw: unknown): HomepageConfig {
       overlayOpacity: clampedOverlay,
     },
     sections: orderedSections,
+    stats: Array.isArray(r.stats) ? r.stats : [],
+    expertiseItems:
+      Array.isArray(r.expertiseItems) && r.expertiseItems.length > 0
+        ? r.expertiseItems
+        : DEFAULT_HOMEPAGE_CONFIG.expertiseItems,
+    showcaseHighlights:
+      Array.isArray(r.showcaseHighlights) && r.showcaseHighlights.length > 0
+        ? r.showcaseHighlights
+        : DEFAULT_HOMEPAGE_CONFIG.showcaseHighlights,
+    showcaseSlides:
+      Array.isArray(r.showcaseSlides) && r.showcaseSlides.length > 0
+        ? r.showcaseSlides
+        : DEFAULT_HOMEPAGE_CONFIG.showcaseSlides,
     featuredProjects: {
       enabled:
         typeof r.featuredProjects?.enabled === 'boolean'
@@ -209,6 +260,10 @@ export function mergeHomepageConfig(raw: unknown): HomepageConfig {
           ? popup.frequency
           : 'once_per_session',
       ctaLabel: popup?.ctaLabel || 'Explore Project',
+    },
+    seo: {
+      title: r.seo?.title?.trim() || DEFAULT_HOMEPAGE_CONFIG.seo.title,
+      description: r.seo?.description?.trim() || DEFAULT_HOMEPAGE_CONFIG.seo.description,
     },
   };
 }

@@ -61,8 +61,10 @@ export function AdminDashboardPage() {
   }, [loadDashboard]);
 
   const handleQuickNewProject = async () => {
+    const name = window.prompt('Enter the new project name:')?.trim();
+    if (!name) return;
     setCreating(true);
-    const res = await AdminCmsApi.createProject({ name: 'New Project Draft' });
+    const res = await AdminCmsApi.createProject({ name });
     setCreating(false);
     if (!res.ok) {
       setError(res.error);

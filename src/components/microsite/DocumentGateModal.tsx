@@ -22,12 +22,12 @@ const PHONE_REGEX = /^[+\d][\d\s-]{8,18}\d$/;
 /**
  * Triggers a safe browser download for a project document:
  * - Prefers server-issued signed URL (or public URL strictly for free docs).
- * - Falls back to local IndexedDB blob only when testing unsaved local media.
- * - Generates a clearly labelled placeholder text receipt for demo docs without uploaded binaries.
+ * - Falls back to local IndexedDB blob only when testing unsaved local media in dev.
+ * - Never fabricates fake placeholder text receipts; returns false if no real file is available.
  */
 export async function triggerDocumentDownload(
   doc: ProjectDocument,
-  projectName: string,
+  _projectName: string,
   signedUrl?: string | null,
 ): Promise<boolean> {
   if (signedUrl) {
@@ -40,7 +40,7 @@ export async function triggerDocumentDownload(
     return true;
   }
 
-  if (doc.mediaId) {
+  if (import.meta.env.DEV && doc.mediaId) {
     const blob = await MediaLibraryRepository.getBlob(doc.mediaId);
     if (blob) {
       const url = URL.createObjectURL(blob);
@@ -56,26 +56,15 @@ export async function triggerDocumentDownload(
   if (doc.accessMode === 'free' && doc.publicUrl) {
     const a = window.document.createElement('a');
     a.href = doc.publicUrl;
-    a.download = doc.fileName || (true as unknown as string);
+    a.download = doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
     a.click();
     return true;
   }
 
-  const content = [
-    `${projectName} — ${doc.title}`,
-    `Document Type: ${doc.type}`,
-    `Note: Illustrative summary. The complete brochure will be shared by our advisory team.`,
-    `Generated: ${new Date().toISOString()}`,
-  ].join('\n');
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = window.document.createElement('a');
-  a.href = url;
-  a.download = doc.fileName || `${doc.title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-summary.txt`;
-  a.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1500);
-  return true;
+  return false;
 }
+
+const ENABLE_DEV_SIMULATED_OTP = import.meta.env.DEV;
 
 export function DocumentGateModal({
   open,
@@ -89,10 +78,14 @@ export function DocumentGateModal({
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [step, setStep] = useState<'details' | 'otp' | 'done'>('details');
+  const [step, setStep] = useState<'details' | 'otp' | 'done' | 'unavailable'>('details');
   const [otpInput, setOtpInput] = useState('');
+  const [lastSignedUrl, setLastSignedUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const isOtpFlowActive = Boolean(doc?.accessMode === 'otp' && ENABLE_DEV_SIMULATED_OTP);
+  const isOtpUnavailableInProd = Boolean(doc?.accessMode === 'otp' && !ENABLE_DEV_SIMULATED_OTP);
 
   useEffect(() => {
     if (open) {
@@ -100,6 +93,7 @@ export function DocumentGateModal({
       setPhone('');
       setEmail('');
       setOtpInput('');
+      setLastSignedUrl(null);
       setStep('details');
       setError(null);
       setBusy(false);
@@ -138,8 +132,14 @@ export function DocumentGateModal({
       return;
     }
 
-    await triggerDocumentDownload(doc, projectName, res.downloadUrl);
+    const downloaded = await triggerDocumentDownload(doc, projectName, res.downloadUrl);
+    setLastSignedUrl(res.downloadUrl);
     setBusy(false);
+    if (!downloaded) {
+      setStep('unavailable');
+      onCompleted?.(doc);
+      return;
+    }
     setStep('done');
     onCompleted?.(doc);
   };
@@ -156,8 +156,14 @@ export function DocumentGateModal({
       return;
     }
     setError(null);
-    if (doc.accessMode === 'otp') {
+    if (isOtpFlowActive) {
       setStep('otp');
+      return;
+    }
+    if (isOtpUnavailableInProd) {
+      setError(
+        'SMS verification is not currently available for direct download. Please submit your request via the enquiry section below and our advisory team will share the file directly.',
+      );
       return;
     }
     void finalizeUnlock('enquiry-captured');
@@ -165,8 +171,9 @@ export function DocumentGateModal({
 
   const handleOtpSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (!ENABLE_DEV_SIMULATED_OTP) return;
     if (otpInput.trim() !== SIMULATED_DEMO_OTP_CODE) {
-      setError(`Invalid verification code. Enter preview code ${SIMULATED_DEMO_OTP_CODE}.`);
+      setError(`Invalid verification code. Enter dev preview code ${SIMULATED_DEMO_OTP_CODE}.`);
       return;
     }
     setError(null);
@@ -235,20 +242,49 @@ export function DocumentGateModal({
                     </p>
                   </div>
                   <div className="flex flex-wrap justify-center gap-2 pt-1">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => void triggerDocumentDownload(doc, projectName)}
-                    >
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Download Again</span>
-                    </Button>
+                    {lastSignedUrl || (doc.accessMode === 'free' && doc.publicUrl) ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => void triggerDocumentDownload(doc, projectName, lastSignedUrl)}
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Download Again</span>
+                      </Button>
+                    ) : null}
                     <Button variant="primary" size="sm" onClick={onClose}>
                       Done
                     </Button>
                   </div>
                 </div>
-              ) : step === 'otp' ? (
+              ) : step === 'unavailable' ? (
+                <div className="space-y-4 text-center">
+                  <div className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-full bg-[#F4ECDD] text-[#7B5822]">
+                    <AlertTriangle className="h-6 w-6" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <h4 className="font-display text-2xl font-medium text-ink">
+                      Request recorded
+                    </h4>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+                      The downloadable file for this document is currently unavailable online. Your
+                      enquiry has been saved and our advisory team can share it directly.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap justify-center gap-2 pt-1">
+                    <a
+                      href="#enquire"
+                      onClick={onClose}
+                      className="inline-flex h-9 items-center justify-center rounded-sm border border-border-strong bg-surface px-3 text-xs font-medium text-ink hover:bg-surface-muted"
+                    >
+                      Go to Enquiry Form
+                    </a>
+                    <Button variant="primary" size="sm" onClick={onClose}>
+                      Close
+                    </Button>
+                  </div>
+                </div>
+              ) : step === 'otp' && ENABLE_DEV_SIMULATED_OTP ? (
                 <form onSubmit={handleOtpSubmit} className="space-y-4" noValidate>
                   <div
                     role="note"
@@ -256,10 +292,10 @@ export function DocumentGateModal({
                   >
                     <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">
                       <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Simulated Verification Preview
+                      Local Dev Verification Only
                     </p>
                     <p className="mt-1 leading-relaxed">
-                      SMS verification is simulated in this presentation. Enter code{' '}
+                      SMS verification is simulated in local development. Enter code{' '}
                       <strong className="font-mono text-sm tracking-[0.14em] text-ink">
                         {SIMULATED_DEMO_OTP_CODE}
                       </strong>{' '}
@@ -301,12 +337,34 @@ export function DocumentGateModal({
                     </Button>
                   </div>
                 </form>
+              ) : isOtpUnavailableInProd ? (
+                <div className="space-y-4">
+                  <div
+                    role="note"
+                    className="rounded-sm border border-[#8C5C1C]/35 bg-[#F4ECDD] p-3.5 text-xs leading-relaxed text-[#6B4411]"
+                  >
+                    Direct SMS verification is currently unavailable for this document. Submit an
+                    enquiry and our advisory team will share it directly with you.
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button variant="secondary" size="sm" onClick={onClose}>
+                      Close
+                    </Button>
+                    <a
+                      href="#enquire"
+                      onClick={onClose}
+                      className="inline-flex h-9 items-center justify-center rounded-sm bg-brand px-4 text-xs font-medium text-ink-inverse transition-colors hover:bg-brand-hover"
+                    >
+                      Request via Enquiry Form
+                    </a>
+                  </div>
+                </div>
               ) : (
                 <form onSubmit={handleDetailsSubmit} className="space-y-4" noValidate>
                   <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-secondary">
                     <FileText className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
                     <span>
-                      {doc.accessMode === 'otp'
+                      {isOtpFlowActive
                         ? 'Share your contact details to verify and download this project document.'
                         : 'Share your name and mobile number to access this project document.'}
                     </span>
@@ -372,13 +430,12 @@ export function DocumentGateModal({
 
                   <p className="font-mono text-[10px] leading-relaxed text-ink-muted">
                     <Lock className="mr-1 inline h-3 w-3 align-text-bottom text-accent" aria-hidden="true" />
-                    {doc.accessMode === 'otp'
-                      ? 'Your details remain private with the advisory team. Verification is simulated in this preview; no SMS is sent.'
-                      : 'Your details are kept private and used solely to share requested project information.'}
+                    Your details are kept private and used solely to share requested project
+                    information.
                   </p>
 
                   <Button type="submit" variant="primary" size="md" disabled={busy} className="w-full justify-center">
-                    {doc.accessMode === 'otp' ? (
+                    {isOtpFlowActive ? (
                       <span>Continue to Verification</span>
                     ) : (
                       <>

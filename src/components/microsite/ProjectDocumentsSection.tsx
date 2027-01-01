@@ -29,10 +29,10 @@ export function ProjectDocumentsSection({
   projectId,
   projectName,
   documents,
-  isDemoData = true,
+  isDemoData = false,
 }: ProjectDocumentsSectionProps) {
   const [activeDoc, setActiveDoc] = useState<ProjectDocument | null>(null);
-  const [freeNotice, setFreeNotice] = useState<string | null>(null);
+  const [freeNotice, setFreeNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   if (documents.length === 0) return null;
 
@@ -44,11 +44,24 @@ export function ProjectDocumentsSection({
         projectId,
         documentId: doc.id,
       });
-      await triggerDocumentDownload(
-        res.ok && res.downloadUrl ? { ...doc, publicUrl: res.downloadUrl } : doc,
-        projectName,
-      );
-      setFreeNotice(`Downloading "${doc.title}".`);
+      if (!res.ok) {
+        setFreeNotice({
+          kind: 'error',
+          text: res.error || 'This document is currently unavailable. Please submit an enquiry to request it.',
+        });
+        window.setTimeout(() => setFreeNotice(null), 6000);
+        return;
+      }
+      const downloaded = await triggerDocumentDownload(doc, projectName, res.downloadUrl);
+      if (!downloaded) {
+        setFreeNotice({
+          kind: 'error',
+          text: 'This document file is currently unavailable. Please contact our advisory team via the enquiry form.',
+        });
+        window.setTimeout(() => setFreeNotice(null), 6000);
+        return;
+      }
+      setFreeNotice({ kind: 'ok', text: `Downloading "${doc.title}".` });
       window.setTimeout(() => setFreeNotice(null), 4000);
       return;
     }
@@ -71,8 +84,13 @@ export function ProjectDocumentsSection({
             </h2>
           </div>
           {freeNotice ? (
-            <p role="status" className="font-mono text-[11px] text-status-available">
-              {freeNotice}
+            <p
+              role={freeNotice.kind === 'error' ? 'alert' : 'status'}
+              className={`font-mono text-[11px] ${
+                freeNotice.kind === 'error' ? 'text-status-sold' : 'text-status-available'
+              }`}
+            >
+              {freeNotice.text}
             </p>
           ) : null}
         </div>

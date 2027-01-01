@@ -96,8 +96,8 @@ export function AdminLoginPage() {
             </div>
             <h1 className="mt-3 font-display text-3xl font-medium text-ink">Sign in to CMS</h1>
             <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
-              Server-verified demo login for testing the Meraki Prop Solutions CMS. Shared Supabase
-              Auth replaces this in Phase 5.
+              Authorized access for managing Meraki Prop Solutions projects, enquiries, and website
+              content.
             </p>
           </div>
 

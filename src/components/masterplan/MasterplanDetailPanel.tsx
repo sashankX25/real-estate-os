@@ -99,9 +99,6 @@ export function MasterplanDetailPanel({
               </dl>
             ) : null}
 
-            <p className="mt-auto pt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-muted">
-              Normalized Pos · x:{marker.x.toFixed(3)} · y:{marker.y.toFixed(3)}
-            </p>
           </motion.div>
         ) : (
           <motion.div
@@ -115,11 +112,11 @@ export function MasterplanDetailPanel({
               <MapPin className="h-5 w-5" aria-hidden="true" />
             </span>
             <h3 className="mt-4 font-display text-2xl font-medium text-ink">
-              Select a marker to inspect
+              Select a location to inspect
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-              Explore {totalMarkers} interactive SVG markers across towers, villas, clubhouse,
-              amenities, entrances, and estate facilities.
+              Explore {totalMarkers} marked locations across residences, clubhouse, amenities,
+              entrances, and estate facilities.
             </p>
             <p className="mt-5 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
               <Layers className="h-3.5 w-3.5 text-accent" aria-hidden="true" />

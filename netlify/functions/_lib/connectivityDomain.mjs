@@ -358,9 +358,13 @@ export function sanitizePublicDocuments(docs) {
 
 /**
  * Builds the strictly public-safe project projection served on `/api/public/projects/:slug`.
+ * Excludes illustrative demo projects in production unless `ALLOW_DEMO_PUBLIC === '1'`.
  */
 export function buildPublicProjectPayload(row) {
   if (!row || !row.published || row.status === 'archived' || !row.published_payload) {
+    return null;
+  }
+  if (row.published_payload.isDemoData === true && process.env.ALLOW_DEMO_PUBLIC !== '1') {
     return null;
   }
   const { sourceReferences: _removedSources, ...base } = row.published_payload;

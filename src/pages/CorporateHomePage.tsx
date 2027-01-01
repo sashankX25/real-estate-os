@@ -13,14 +13,15 @@ import {
 import { Button, Container, Section } from '@/components/ui';
 import {
   CORPORATE_NAV_ITEMS,
-  DEMO_ANIMATED_STATS,
-  DEMO_COMPANY_PROFILE,
-  EXPERTISE_ITEMS,
   HERO_CONTENT,
   OVERVIEW_CONTENT,
   SHOWCASE_CONTENT,
 } from '@/data';
-import { DEFAULT_HOMEPAGE_CONFIG, mergeHomepageConfig } from '@/data/homepageDefaults';
+import {
+  DEFAULT_HOMEPAGE_CONFIG,
+  DEFAULT_PUBLIC_COMPANY,
+  mergeHomepageConfig,
+} from '@/data/homepageDefaults';
 import { useDocumentMeta } from '@/hooks';
 import { CorporateShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
@@ -33,7 +34,8 @@ export interface CorporateHomePageProps {
 }
 
 export function CorporateHomePage({ previewConfig, previewProjects }: CorporateHomePageProps = {}) {
-  const [company, setCompany] = useState<CompanyProfile>(DEMO_COMPANY_PROFILE);
+  const [company, setCompany] = useState<CompanyProfile>(DEFAULT_PUBLIC_COMPANY);
+  const [companyMissing, setCompanyMissing] = useState(false);
   const [homepageConfig, setHomepageConfig] = useState<HomepageConfig>(
     previewConfig ? mergeHomepageConfig(previewConfig) : DEFAULT_HOMEPAGE_CONFIG,
   );
@@ -68,6 +70,10 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
     }
     if (res.company) {
       setCompany(res.company);
+      setCompanyMissing(false);
+    } else {
+      setCompany(DEFAULT_PUBLIC_COMPANY);
+      setCompanyMissing(true);
     }
     if (!previewConfig && res.homepage) {
       setHomepageConfig(mergeHomepageConfig(res.homepage));
@@ -113,9 +119,14 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
     return [org, website];
   }, [previewConfig, company]);
 
+  const effectiveSeoTitle =
+    homepageConfig.seo.title?.trim() || company.seo.title;
+  const effectiveSeoDescription =
+    homepageConfig.seo.description?.trim() || company.seo.description;
+
   useDocumentMeta({
-    title: previewConfig ? `Homepage Draft Preview — ${company.brandName}` : company.seo.title,
-    description: company.seo.description,
+    title: previewConfig ? `Homepage Draft Preview — ${company.brandName}` : effectiveSeoTitle,
+    description: effectiveSeoDescription,
     robots: previewConfig ? 'noindex, nofollow' : 'index, follow',
     ogImage: homepageConfig.hero.image.url,
     ogSiteName: company.brandName,
@@ -174,7 +185,11 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
                 ? sec.paragraphs
                 : OVERVIEW_CONTENT.paragraphs
             }
-            pillars={OVERVIEW_CONTENT.pillars}
+            pillars={
+              sec.pillars && sec.pillars.length > 0
+                ? sec.pillars
+                : OVERVIEW_CONTENT.pillars
+            }
             image={
               sec.image?.url
                 ? {
@@ -188,14 +203,18 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
           />
         );
 
-      case 'stats':
+      case 'stats': {
+        const activeStats = homepageConfig.stats.filter((s) => s.enabled !== false);
+        if (activeStats.length === 0) return null;
         return (
           <StatsSection
             key="stats"
-            stats={DEMO_ANIMATED_STATS}
-            demoLabel={sec.headline || 'Illustrative Figures'}
+            stats={activeStats}
+            eyebrow={sec.eyebrow || 'Track Record'}
+            badgeLabel={sec.headline || undefined}
           />
         );
+      }
 
       case 'projects':
         if (!homepageConfig.featuredProjects.enabled) return null;
@@ -268,16 +287,21 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
           />
         );
 
-      case 'expertise':
+      case 'expertise': {
+        const activeExpertise = homepageConfig.expertiseItems.filter(
+          (item) => item.enabled !== false,
+        );
+        if (activeExpertise.length === 0) return null;
         return (
           <ExpertiseSection
             key="expertise"
-            items={EXPERTISE_ITEMS}
+            items={activeExpertise}
             eyebrow={sec.eyebrow}
             headline={sec.headline}
             description={sec.description}
           />
         );
+      }
 
       case 'showcase':
         return (
@@ -296,8 +320,16 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
                   }
                 : SHOWCASE_CONTENT.image
             }
-            slides={SHOWCASE_CONTENT.slides}
-            highlights={SHOWCASE_CONTENT.highlights}
+            slides={
+              homepageConfig.showcaseSlides && homepageConfig.showcaseSlides.length > 0
+                ? homepageConfig.showcaseSlides
+                : SHOWCASE_CONTENT.slides
+            }
+            highlights={
+              homepageConfig.showcaseHighlights && homepageConfig.showcaseHighlights.length > 0
+                ? homepageConfig.showcaseHighlights
+                : SHOWCASE_CONTENT.highlights
+            }
           />
         );
 
@@ -327,6 +359,16 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
       footerLinks={homepageConfig.footer.links}
       footerCopyright={homepageConfig.footer.copyrightText}
     >
+      {previewConfig && companyMissing ? (
+        <div
+          role="note"
+          className="border-b border-[#8C5C1C]/30 bg-[#F4ECDD] px-4 py-2 text-center font-mono text-[10.5px] font-medium uppercase tracking-[0.1em] text-[#6B4411]"
+        >
+          Admin Notice: No published Company Profile found. Configure and publish Company Settings
+          to populate contact details, social links, and legal footer identity.
+        </div>
+      ) : null}
+
       <HeroSection
         eyebrow={hero.eyebrow || HERO_CONTENT.eyebrow}
         headline={hero.headline || HERO_CONTENT.headline}

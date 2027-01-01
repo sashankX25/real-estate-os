@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   CheckCircle2,
@@ -23,12 +24,14 @@ import { DEFAULT_HOMEPAGE_CONFIG, mergeHomepageConfig } from '@/data/homepageDef
 import { AdminCmsApi } from '@/lib/api/cmsClient';
 import type {
   HomepageConfig,
+  HomepageExpertiseItem,
   HomepageSectionConfig,
+  HomepageStatItem,
   PopupFrequency,
   ProjectRecord,
 } from '@/types';
 
-type TabKey = 'hero' | 'sections' | 'featured' | 'contact' | 'popup';
+type TabKey = 'hero' | 'sections' | 'featured' | 'contact' | 'popup' | 'seo';
 
 const TABS: readonly { readonly id: TabKey; readonly label: string }[] = [
   { id: 'hero', label: 'Hero' },
@@ -36,6 +39,7 @@ const TABS: readonly { readonly id: TabKey; readonly label: string }[] = [
   { id: 'featured', label: 'Featured Projects' },
   { id: 'contact', label: 'Contact & Footer' },
   { id: 'popup', label: 'Featured Popup' },
+  { id: 'seo', label: 'SEO' },
 ];
 
 const FOCAL_OPTIONS = [
@@ -53,6 +57,7 @@ export function AdminHomepagePage() {
   const [publishedAt, setPublishedAt] = useState<string | null>(null);
   const [hasPublishedOnce, setHasPublishedOnce] = useState(false);
   const [publishedProjects, setPublishedProjects] = useState<ProjectRecord[]>([]);
+  const [companyWarning, setCompanyWarning] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<'draft' | 'publish' | 'revert' | null>(null);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
@@ -67,9 +72,10 @@ export function AdminHomepagePage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     setErrorMessage(null);
-    const [hpRes, projRes] = await Promise.all([
+    const [hpRes, projRes, compRes] = await Promise.all([
       AdminCmsApi.getHomepage(),
       AdminCmsApi.listProjects(),
+      AdminCmsApi.getCompany(),
     ]);
     if (!hpRes.ok) {
       setErrorMessage(hpRes.error);
@@ -83,6 +89,19 @@ export function AdminHomepagePage() {
       setPublishedProjects(
         projRes.projects.filter((p) => p.published && p.status !== 'archived'),
       );
+    }
+    if (compRes.ok) {
+      if (!compRes.company) {
+        setCompanyWarning(
+          'No published Company Profile exists yet. Visit Company Settings to publish official Meraki contact details and legal footer identity.',
+        );
+      } else if (compRes.company.isDemoData === true) {
+        setCompanyWarning(
+          'The current Company Profile is marked as illustrative demo data, which displays an "Illustrative Preview" badge in the corporate footer. Update and publish Company Settings with verified details.',
+        );
+      } else {
+        setCompanyWarning(null);
+      }
     }
     setLoading(false);
   }, []);
@@ -200,6 +219,33 @@ export function AdminHomepagePage() {
         ...prev,
         featuredPopup: { ...prev.featuredPopup, imageUrl: url },
       }));
+    } else if (target.startsWith('showcaseSlide:')) {
+      const idxRaw = target.slice('showcaseSlide:'.length);
+      if (idxRaw === 'new') {
+        setConfig((prev) => ({
+          ...prev,
+          showcaseSlides: [
+            ...prev.showcaseSlides,
+            {
+              id: `slide-${Date.now().toString(36)}`,
+              kind: 'image',
+              url,
+              alt: file.name.replace(/\.[^.]+$/, ''),
+              caption: '',
+              width: 1344,
+              height: 756,
+            },
+          ],
+        }));
+      } else {
+        const idx = Number(idxRaw);
+        setConfig((prev) => ({
+          ...prev,
+          showcaseSlides: prev.showcaseSlides.map((sl, i) =>
+            i === idx ? { ...sl, url } : sl,
+          ),
+        }));
+      }
     } else if (target.startsWith('section:')) {
       const secId = target.slice('section:'.length);
       setConfig((prev) => ({
@@ -220,6 +266,30 @@ export function AdminHomepagePage() {
       }));
     }
     setStatusMessage('Image uploaded. Click Save Draft or Publish Homepage to apply.');
+  };
+
+  const moveStat = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= config.stats.length) return;
+    markDirty();
+    setConfig((prev) => {
+      const next = [...prev.stats];
+      const [item] = next.splice(index, 1);
+      next.splice(nextIdx, 0, item);
+      return { ...prev, stats: next };
+    });
+  };
+
+  const moveExpertise = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= config.expertiseItems.length) return;
+    markDirty();
+    setConfig((prev) => {
+      const next = [...prev.expertiseItems];
+      const [item] = next.splice(index, 1);
+      next.splice(nextIdx, 0, item);
+      return { ...prev, expertiseItems: next };
+    });
   };
 
   const moveSection = (index: number, delta: -1 | 1) => {
@@ -361,6 +431,24 @@ export function AdminHomepagePage() {
           </Button>
         </div>
       </div>
+
+      {companyWarning ? (
+        <div
+          role="note"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-[#8C5C1C]/35 bg-[#F4ECDD] px-4 py-3 text-xs text-[#6B4411]"
+        >
+          <span className="flex items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{companyWarning}</span>
+          </span>
+          <Link
+            to={ROUTES.admin.settings}
+            className="shrink-0 font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] underline"
+          >
+            Open Company Settings
+          </Link>
+        </div>
+      ) : null}
 
       {statusMessage ? (
         <div
@@ -707,22 +795,86 @@ export function AdminHomepagePage() {
                   />
                 </div>
                 {sec.id === 'overview' ? (
-                  <div className="sm:col-span-2">
-                    <label className={labelCls}>Paragraphs (one per blank line)</label>
-                    <textarea
-                      rows={4}
-                      className={inputCls}
-                      value={(sec.paragraphs ?? []).join('\n\n')}
-                      onChange={(e) =>
-                        updateSection(sec.id, {
-                          paragraphs: e.target.value
-                            .split(/\n{2,}/)
-                            .map((s) => s.trim())
-                            .filter(Boolean),
-                        })
-                      }
-                    />
-                  </div>
+                  <>
+                    <div className="sm:col-span-2">
+                      <label className={labelCls}>Paragraphs (one per blank line)</label>
+                      <textarea
+                        rows={4}
+                        className={inputCls}
+                        value={(sec.paragraphs ?? []).join('\n\n')}
+                        onChange={(e) =>
+                          updateSection(sec.id, {
+                            paragraphs: e.target.value
+                              .split(/\n{2,}/)
+                              .map((s) => s.trim())
+                              .filter(Boolean),
+                          })
+                        }
+                      />
+                    </div>
+                    <div className="space-y-2.5 border-t border-border pt-4 sm:col-span-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className={labelCls}>Philosophy Pillars</label>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() =>
+                            updateSection('overview', {
+                              pillars: [
+                                ...(sec.pillars ?? []),
+                                { label: 'New Pillar', value: '' },
+                              ],
+                            })
+                          }
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Add Pillar</span>
+                        </Button>
+                      </div>
+                      {(sec.pillars ?? []).map((pillar, pIdx) => (
+                        <div key={pIdx} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_auto]">
+                          <input
+                            type="text"
+                            placeholder="Label (e.g. Planning)"
+                            className={inputCls}
+                            value={pillar.label}
+                            onChange={(e) =>
+                              updateSection('overview', {
+                                pillars: (sec.pillars ?? []).map((it, i) =>
+                                  i === pIdx ? { ...it, label: e.target.value } : it,
+                                ),
+                              })
+                            }
+                          />
+                          <input
+                            type="text"
+                            placeholder="Supporting statement"
+                            className={inputCls}
+                            value={pillar.value}
+                            onChange={(e) =>
+                              updateSection('overview', {
+                                pillars: (sec.pillars ?? []).map((it, i) =>
+                                  i === pIdx ? { ...it, value: e.target.value } : it,
+                                ),
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            aria-label="Remove pillar"
+                            onClick={() =>
+                              updateSection('overview', {
+                                pillars: (sec.pillars ?? []).filter((_, i) => i !== pIdx),
+                              })
+                            }
+                            className="mt-1.5 inline-flex h-[38px] w-9 cursor-pointer items-center justify-center rounded-sm border border-status-sold/40 text-status-sold hover:bg-status-sold-bg"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 ) : sec.id !== 'stats' && sec.id !== 'projects' ? (
                   <div className="sm:col-span-2">
                     <label className={labelCls}>Description</label>
@@ -732,6 +884,605 @@ export function AdminHomepagePage() {
                       value={sec.description ?? ''}
                       onChange={(e) => updateSection(sec.id, { description: e.target.value })}
                     />
+                  </div>
+                ) : null}
+
+                {sec.id === 'stats' ? (
+                  <div className="space-y-3 border-t border-border pt-4 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className={labelCls}>Verified Company Metrics</p>
+                        <p className="mt-1 text-[11px] text-ink-muted">
+                          This section stays hidden on the public homepage when empty or when all
+                          metrics are hidden. Enter verified figures only.
+                        </p>
+                      </div>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          markDirty();
+                          const next: HomepageStatItem = {
+                            id: `stat-${Date.now().toString(36)}`,
+                            target: 0,
+                            suffix: '+',
+                            label: 'New Metric',
+                            detail: '',
+                            sourceNote: '',
+                            enabled: true,
+                          };
+                          setConfig((p) => ({ ...p, stats: [...p.stats, next] }));
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Add Metric</span>
+                      </Button>
+                    </div>
+
+                    {config.stats.length === 0 ? (
+                      <p className="rounded-sm border border-dashed border-border-strong bg-surface-muted/40 px-4 py-5 text-center text-xs text-ink-muted">
+                        No verified metrics added — this section is currently hidden on the live
+                        homepage.
+                      </p>
+                    ) : (
+                      <div className="space-y-3">
+                        {config.stats.map((stat, sIdx) => (
+                          <div
+                            key={stat.id}
+                            className="space-y-3 rounded-sm border border-border bg-surface p-4"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
+                                Metric {String(sIdx + 1).padStart(2, '0')} ·{' '}
+                                {stat.enabled === false ? 'Hidden' : 'Visible'}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  aria-label="Move metric up"
+                                  disabled={sIdx === 0}
+                                  onClick={() => moveStat(sIdx, -1)}
+                                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-border-strong disabled:opacity-40"
+                                >
+                                  <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Move metric down"
+                                  disabled={sIdx === config.stats.length - 1}
+                                  onClick={() => moveStat(sIdx, 1)}
+                                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-border-strong disabled:opacity-40"
+                                >
+                                  <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.map((it, i) =>
+                                        i === sIdx ? { ...it, enabled: it.enabled === false } : it,
+                                      ),
+                                    }));
+                                  }}
+                                  className="inline-flex h-7 cursor-pointer items-center rounded-sm border border-border-strong px-2 font-mono text-[9.5px] uppercase"
+                                >
+                                  {stat.enabled === false ? 'Show' : 'Hide'}
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Remove metric"
+                                  onClick={() => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.filter((_, i) => i !== sIdx),
+                                    }));
+                                  }}
+                                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-status-sold/40 text-status-sold hover:bg-status-sold-bg"
+                                >
+                                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                              <div>
+                                <label className={labelCls}>Value</label>
+                                <input
+                                  type="number"
+                                  step="any"
+                                  className={inputCls}
+                                  value={stat.target}
+                                  onChange={(e) => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.map((it, i) =>
+                                        i === sIdx ? { ...it, target: Number(e.target.value) || 0 } : it,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <label className={labelCls}>Prefix</label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. ₹"
+                                  className={inputCls}
+                                  value={stat.prefix ?? ''}
+                                  onChange={(e) => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.map((it, i) =>
+                                        i === sIdx ? { ...it, prefix: e.target.value } : it,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <label className={labelCls}>Suffix</label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. +, M sq ft"
+                                  className={inputCls}
+                                  value={stat.suffix}
+                                  onChange={(e) => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.map((it, i) =>
+                                        i === sIdx ? { ...it, suffix: e.target.value } : it,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <label className={labelCls}>Decimals</label>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={2}
+                                  className={inputCls}
+                                  value={stat.decimals ?? 0}
+                                  onChange={(e) => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.map((it, i) =>
+                                        i === sIdx
+                                          ? {
+                                              ...it,
+                                              decimals: Math.min(2, Math.max(0, Number(e.target.value) || 0)),
+                                            }
+                                          : it,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                              <div>
+                                <label className={labelCls}>Label</label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. Completed Mandates"
+                                  className={inputCls}
+                                  value={stat.label}
+                                  onChange={(e) => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.map((it, i) =>
+                                        i === sIdx ? { ...it, label: e.target.value } : it,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </div>
+                              <div>
+                                <label className={labelCls}>Supporting Detail</label>
+                                <input
+                                  type="text"
+                                  placeholder="e.g. As of FY 2026"
+                                  className={inputCls}
+                                  value={stat.detail}
+                                  onChange={(e) => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      stats: p.stats.map((it, i) =>
+                                        i === sIdx ? { ...it, detail: e.target.value } : it,
+                                      ),
+                                    }));
+                                  }}
+                                />
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className={labelCls}>Internal Source Note (not shown publicly)</label>
+                              <input
+                                type="text"
+                                placeholder="Verification source / audit record reference"
+                                className={inputCls}
+                                value={stat.sourceNote ?? ''}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    stats: p.stats.map((it, i) =>
+                                      i === sIdx ? { ...it, sourceNote: e.target.value } : it,
+                                    ),
+                                  }));
+                                }}
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
+
+                {sec.id === 'expertise' ? (
+                  <div className="space-y-3 border-t border-border pt-4 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label className={labelCls}>Capabilities &amp; Services</label>
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          markDirty();
+                          const next: HomepageExpertiseItem = {
+                            id: `exp-${Date.now().toString(36)}`,
+                            number: String(config.expertiseItems.length + 1).padStart(2, '0'),
+                            title: 'New Capability',
+                            summary: '',
+                            icon: 'compass',
+                            deliverable: '',
+                            enabled: true,
+                          };
+                          setConfig((p) => ({ ...p, expertiseItems: [...p.expertiseItems, next] }));
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Add Capability</span>
+                      </Button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {config.expertiseItems.map((item, eIdx) => (
+                        <div
+                          key={item.id}
+                          className="space-y-3 rounded-sm border border-border bg-surface p-4"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="font-mono text-[10.5px] uppercase tracking-[0.1em] text-ink-muted">
+                              {item.number} · {item.title || 'Untitled'} ({item.enabled === false ? 'Hidden' : 'Visible'})
+                            </span>
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                aria-label="Move capability up"
+                                disabled={eIdx === 0}
+                                onClick={() => moveExpertise(eIdx, -1)}
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-border-strong disabled:opacity-40"
+                              >
+                                <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Move capability down"
+                                disabled={eIdx === config.expertiseItems.length - 1}
+                                onClick={() => moveExpertise(eIdx, 1)}
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-border-strong disabled:opacity-40"
+                              >
+                                <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    expertiseItems: p.expertiseItems.map((it, i) =>
+                                      i === eIdx ? { ...it, enabled: it.enabled === false } : it,
+                                    ),
+                                  }));
+                                }}
+                                className="inline-flex h-7 cursor-pointer items-center rounded-sm border border-border-strong px-2 font-mono text-[9.5px] uppercase"
+                              >
+                                {item.enabled === false ? 'Show' : 'Hide'}
+                              </button>
+                              <button
+                                type="button"
+                                aria-label="Remove capability"
+                                onClick={() => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    expertiseItems: p.expertiseItems.filter((_, i) => i !== eIdx),
+                                  }));
+                                }}
+                                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm border border-status-sold/40 text-status-sold hover:bg-status-sold-bg"
+                              >
+                                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
+                            <div>
+                              <label className={labelCls}>Index</label>
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={item.number}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    expertiseItems: p.expertiseItems.map((it, i) =>
+                                      i === eIdx ? { ...it, number: e.target.value } : it,
+                                    ),
+                                  }));
+                                }}
+                              />
+                            </div>
+                            <div className="sm:col-span-2">
+                              <label className={labelCls}>Title</label>
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={item.title}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    expertiseItems: p.expertiseItems.map((it, i) =>
+                                      i === eIdx ? { ...it, title: e.target.value } : it,
+                                    ),
+                                  }));
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Icon</label>
+                              <select
+                                className={inputCls}
+                                value={item.icon}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    expertiseItems: p.expertiseItems.map((it, i) =>
+                                      i === eIdx
+                                        ? {
+                                            ...it,
+                                            icon: e.target.value as HomepageExpertiseItem['icon'],
+                                          }
+                                        : it,
+                                    ),
+                                  }));
+                                }}
+                              >
+                                <option value="compass">Compass</option>
+                                <option value="building">Building</option>
+                                <option value="handshake">Handshake</option>
+                                <option value="shield">Shield</option>
+                              </select>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <div>
+                              <label className={labelCls}>Summary</label>
+                              <textarea
+                                rows={2}
+                                className={inputCls}
+                                value={item.summary}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    expertiseItems: p.expertiseItems.map((it, i) =>
+                                      i === eIdx ? { ...it, summary: e.target.value } : it,
+                                    ),
+                                  }));
+                                }}
+                              />
+                            </div>
+                            <div>
+                              <label className={labelCls}>Output / Deliverable</label>
+                              <input
+                                type="text"
+                                className={inputCls}
+                                value={item.deliverable}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    expertiseItems: p.expertiseItems.map((it, i) =>
+                                      i === eIdx ? { ...it, deliverable: e.target.value } : it,
+                                    ),
+                                  }));
+                                }}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+
+                {sec.id === 'showcase' ? (
+                  <div className="space-y-5 border-t border-border pt-4 sm:col-span-2">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className={labelCls}>Showcase Highlights</label>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => {
+                            markDirty();
+                            setConfig((p) => ({
+                              ...p,
+                              showcaseHighlights: [
+                                ...p.showcaseHighlights,
+                                {
+                                  id: `hl-${Date.now().toString(36)}`,
+                                  label: 'New Highlight',
+                                  text: '',
+                                },
+                              ],
+                            }));
+                          }}
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Add Highlight</span>
+                        </Button>
+                      </div>
+                      {config.showcaseHighlights.map((hl, hIdx) => (
+                        <div key={hl.id} className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_2fr_auto]">
+                          <input
+                            type="text"
+                            placeholder="Label"
+                            className={inputCls}
+                            value={hl.label}
+                            onChange={(e) => {
+                              markDirty();
+                              setConfig((p) => ({
+                                ...p,
+                                showcaseHighlights: p.showcaseHighlights.map((it, i) =>
+                                  i === hIdx ? { ...it, label: e.target.value } : it,
+                                ),
+                              }));
+                            }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Description"
+                            className={inputCls}
+                            value={hl.text}
+                            onChange={(e) => {
+                              markDirty();
+                              setConfig((p) => ({
+                                ...p,
+                                showcaseHighlights: p.showcaseHighlights.map((it, i) =>
+                                  i === hIdx ? { ...it, text: e.target.value } : it,
+                                ),
+                              }));
+                            }}
+                          />
+                          <button
+                            type="button"
+                            aria-label="Remove highlight"
+                            onClick={() => {
+                              markDirty();
+                              setConfig((p) => ({
+                                ...p,
+                                showcaseHighlights: p.showcaseHighlights.filter((_, i) => i !== hIdx),
+                              }));
+                            }}
+                            className="mt-1.5 inline-flex h-[38px] w-9 cursor-pointer items-center justify-center rounded-sm border border-status-sold/40 text-status-sold hover:bg-status-sold-bg"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-2.5 border-t border-border pt-4">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className={labelCls}>Showcase Slides ({config.showcaseSlides.length})</label>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          disabled={uploadingKey === 'showcaseSlide:new'}
+                          onClick={() => triggerUpload('showcaseSlide:new')}
+                        >
+                          <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Add Slide Image</span>
+                        </Button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {config.showcaseSlides.map((slide, slIdx) => (
+                          <div
+                            key={slide.id}
+                            className="flex items-start gap-3 rounded-sm border border-border bg-surface p-3"
+                          >
+                            <img
+                              src={slide.url}
+                              alt={slide.alt}
+                              className="h-16 w-24 shrink-0 rounded-xs border border-border object-cover"
+                            />
+                            <div className="min-w-0 flex-1 space-y-1.5">
+                              <input
+                                type="text"
+                                placeholder="Alt text"
+                                className="block w-full rounded-sm border border-border-strong bg-surface px-2.5 py-1 text-xs text-ink"
+                                value={slide.alt}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    showcaseSlides: p.showcaseSlides.map((s, i) =>
+                                      i === slIdx ? { ...s, alt: e.target.value } : s,
+                                    ),
+                                  }));
+                                }}
+                              />
+                              <input
+                                type="text"
+                                placeholder="Caption (optional)"
+                                className="block w-full rounded-sm border border-border-strong bg-surface px-2.5 py-1 text-xs text-ink"
+                                value={slide.caption ?? ''}
+                                onChange={(e) => {
+                                  markDirty();
+                                  setConfig((p) => ({
+                                    ...p,
+                                    showcaseSlides: p.showcaseSlides.map((s, i) =>
+                                      i === slIdx ? { ...s, caption: e.target.value } : s,
+                                    ),
+                                  }));
+                                }}
+                              />
+                              <div className="flex items-center gap-2 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => triggerUpload(`showcaseSlide:${slIdx}`)}
+                                  className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.08em] text-brand underline"
+                                >
+                                  Replace
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    markDirty();
+                                    setConfig((p) => ({
+                                      ...p,
+                                      showcaseSlides: p.showcaseSlides.filter((_, i) => i !== slIdx),
+                                    }));
+                                  }}
+                                  className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.08em] text-status-sold underline"
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
                   </div>
                 ) : null}
 
@@ -1350,6 +2101,70 @@ export function AdminHomepagePage() {
                 <span>Upload Promotional Image</span>
               </Button>
             </div>
+          </div>
+        </Surface>
+      ) : null}
+
+      {/* SEO TAB */}
+      {tab === 'seo' ? (
+        <Surface variant="elevated" className="space-y-5 p-6">
+          <div className="border-b border-border pb-4">
+            <h2 className="font-display text-2xl font-medium text-ink">Homepage Search &amp; Social SEO</h2>
+            <p className="mt-1 text-xs text-ink-muted">
+              Controls the browser tab title, search snippet, and default social sharing preview for
+              the corporate homepage.
+            </p>
+          </div>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <label className={labelCls}>Meta Title</label>
+              <span className="font-mono text-[10px] text-ink-muted">
+                {config.seo.title.length} / 60 chars recommended
+              </span>
+            </div>
+            <input
+              type="text"
+              className={inputCls}
+              value={config.seo.title}
+              onChange={(e) => {
+                markDirty();
+                setConfig((p) => ({
+                  ...p,
+                  seo: { ...p.seo, title: e.target.value },
+                }));
+              }}
+            />
+          </div>
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <label className={labelCls}>Meta Description</label>
+              <span className="font-mono text-[10px] text-ink-muted">
+                {config.seo.description.length} / 160 chars recommended
+              </span>
+            </div>
+            <textarea
+              rows={3}
+              className={inputCls}
+              value={config.seo.description}
+              onChange={(e) => {
+                markDirty();
+                setConfig((p) => ({
+                  ...p,
+                  seo: { ...p.seo, description: e.target.value },
+                }));
+              }}
+            />
+          </div>
+          <div className="rounded-sm border border-border bg-[#F7F3EA] p-4">
+            <p className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
+              Search Result Preview
+            </p>
+            <p className="mt-2 font-sans text-base font-medium text-[#1A3128]">
+              {config.seo.title || 'Meraki Prop Solutions'}
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+              {config.seo.description || 'Add a concise description for search engines.'}
+            </p>
           </div>
         </Surface>
       ) : null}

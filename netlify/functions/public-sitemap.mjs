@@ -44,16 +44,18 @@ export default async function handler(req) {
         }),
         restRequest(db.config, 'projects', {
           query:
-            'select=slug,updated_at,published_at&published=eq.true&status=neq.archived&order=updated_at.desc',
+            'select=slug,updated_at,published_at,published_payload&published=eq.true&status=neq.archived&order=updated_at.desc',
         }),
       ]);
       const hp = Array.isArray(hpRows) ? hpRows[0] : null;
       const hpTs = hp?.published_at || hp?.updated_at;
       if (hpTs) homeLastMod = String(hpTs).split('T')[0];
 
+      const allowDemo = process.env.ALLOW_DEMO_PUBLIC === '1';
       const projects = Array.isArray(projRows) ? projRows : [];
       for (const proj of projects) {
         if (!proj?.slug || typeof proj.slug !== 'string') continue;
+        if (proj?.published_payload?.isDemoData === true && !allowDemo) continue;
         const cleanSlug = proj.slug.trim();
         if (!cleanSlug) continue;
         const ts = proj.published_at || proj.updated_at || homeLastMod;

@@ -21,7 +21,7 @@ import { EditorialShowcaseSection, EnquirySection } from '@/components/sections'
 import { SkipLink } from '@/components/layout/SkipLink';
 import { Button, Container, Section } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
-import { DEMO_COMPANY_PROFILE } from '@/data';
+import { DEFAULT_PUBLIC_COMPANY } from '@/data/homepageDefaults';
 import { useDocumentMeta } from '@/hooks';
 import { AppShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
@@ -45,7 +45,7 @@ export function ProjectMicrositePage({
   isDraftPreview = false,
 }: ProjectMicrositePageProps = {}) {
   const { projectSlug } = useParams<{ projectSlug: string }>();
-  const [company, setCompany] = useState<CompanyProfile>(DEMO_COMPANY_PROFILE);
+  const [company, setCompany] = useState<CompanyProfile>(DEFAULT_PUBLIC_COMPANY);
   const [publishedProjects, setPublishedProjects] = useState<ProjectRecord[]>([]);
   const [project, setProject] = useState<ProjectRecord | null>(overrideProject ?? null);
   const [connectivity, setConnectivity] = useState<ConnectivityStudioDocument | null>(
@@ -371,7 +371,7 @@ export function ProjectMicrositePage({
             projectId={project.id}
             projectName={project.name}
             documents={project.documents}
-            isDemoData={project.isDemoData}
+            isDemoData={Boolean(project.isDemoData)}
           />
         ) : null}
 

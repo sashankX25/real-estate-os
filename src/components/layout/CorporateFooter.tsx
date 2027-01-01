@@ -33,11 +33,11 @@ export function CorporateFooter({
   const footerLinks = linksOverride && linksOverride.length > 0 ? linksOverride : null;
 
   return (
-    <footer className="bg-surface-deep text-ink-inverse">
+    <footer className="overflow-x-clip bg-surface-deep text-ink-inverse">
       <Container className="py-16 sm:py-20">
         <div className="grid grid-cols-1 gap-12 md:grid-cols-12">
           {/* Brand column */}
-          <div className="md:col-span-5">
+          <div className="min-w-0 md:col-span-5">
             <a href="#top" className="inline-flex items-center text-ink-inverse">
               {company.logo?.url || isMeraki ? (
                 <MerakiLogo
@@ -57,17 +57,17 @@ export function CorporateFooter({
               {displayIntro}
             </p>
 
-            {company.isDemoData ? (
+            {company.isDemoData === true ? (
               <div className="mt-6">
                 <span className="inline-flex items-center rounded-sm border border-ink-inverse/20 bg-ink-inverse/5 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-inverse-muted">
-                  Illustrative Presentation
+                  Illustrative Preview
                 </span>
               </div>
             ) : null}
           </div>
 
           {/* Navigation column */}
-          <div className="md:col-span-3">
+          <div className="min-w-0 md:col-span-3">
             <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-inverse-muted">
               Navigation
             </h2>
@@ -109,7 +109,7 @@ export function CorporateFooter({
           </div>
 
           {/* Contact column */}
-          <div className="md:col-span-4">
+          <div className="min-w-0 md:col-span-4">
             <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-ink-inverse-muted">
               Contact
             </h2>
@@ -118,7 +118,7 @@ export function CorporateFooter({
                 {company.contact.officeAddress.trim() ? (
                   <li className="flex items-start gap-3">
                     <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#D58E6D]" aria-hidden="true" />
-                    <span className="leading-relaxed">{company.contact.officeAddress}</span>
+                    <span className="break-words leading-relaxed">{company.contact.officeAddress}</span>
                   </li>
                 ) : null}
                 {company.contact.phone.trim() ? (
@@ -145,10 +145,15 @@ export function CorporateFooter({
                 ) : null}
               </ul>
             ) : (
-              <p className="mt-5 text-xs leading-relaxed text-ink-inverse-muted">
-                Connect with our advisory team via the enquiry form to receive direct office and
-                project contact details.
-              </p>
+              <div className="mt-5">
+                <a
+                  href={ROUTES.corporate.enquire}
+                  className="inline-flex items-center gap-2 border-b border-[#D58E6D]/60 pb-1 text-sm font-medium text-ink-inverse transition-colors hover:border-ink-inverse hover:text-[#D58E6D]"
+                >
+                  <span>Enquire with our team</span>
+                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </div>
             )}
 
             {hasSocialLinks ? (
@@ -176,11 +181,6 @@ export function CorporateFooter({
           <p>
             {copyrightOverride?.trim() || `© ${year} ${company.legalName}.`}
           </p>
-          {company.isDemoData ? (
-            <p className="font-mono text-[11px] tracking-[0.04em]">
-              Illustrative portfolio presentation — figures and imagery are representative.
-            </p>
-          ) : null}
         </div>
       </Container>
     </footer>
