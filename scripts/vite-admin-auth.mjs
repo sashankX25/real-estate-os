@@ -16,6 +16,7 @@ function matchFunctionRoute(urlPath) {
   if (urlPath === '/api/admin/enquiries') return { file: 'admin-enquiries.mjs', params: {} };
   if (urlPath === '/api/admin/downloads') return { file: 'admin-downloads.mjs', params: {} };
   if (urlPath === '/api/admin/migrate-local') return { file: 'admin-migrate-local.mjs', params: {} };
+  if (urlPath === '/api/admin/import-draft') return { file: 'admin-import-draft.mjs', params: {} };
 
   if (urlPath === '/api/public/site') return { file: 'public-site.mjs', params: {} };
   if (urlPath === '/api/public/enquiries') return { file: 'public-enquiries.mjs', params: {} };

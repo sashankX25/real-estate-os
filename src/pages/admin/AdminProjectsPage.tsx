@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  Upload,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Surface } from '@/components/ui';
@@ -21,6 +22,7 @@ import { ROUTES } from '@/config/routes';
 import { useDocumentMeta } from '@/hooks';
 import { AdminCmsApi } from '@/lib/api/cmsClient';
 import type { ProjectRecord } from '@/types';
+import { ImportDraftPackageModal } from './ImportDraftPackageModal';
 
 type FilterMode = 'all' | 'published' | 'draft' | 'archived';
 
@@ -36,6 +38,7 @@ export function AdminProjectsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterMode>('all');
+  const [importOpen, setImportOpen] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [confirmAction, setConfirmAction] = useState<
     | { kind: 'publish'; project: ProjectRecord; target: boolean }
@@ -165,6 +168,10 @@ export function AdminProjectsPage() {
           <Button variant="ghost" size="sm" onClick={() => void loadProjects()}>
             <RefreshCw className="h-3.5 w-3.5" />
             <span>Refresh</span>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={() => setImportOpen(true)}>
+            <Upload className="h-3.5 w-3.5" />
+            <span>Import Draft Package</span>
           </Button>
           <Button variant="primary" size="sm" disabled={busyId === 'new'} onClick={() => void handleCreate()}>
             <Plus className="h-3.5 w-3.5" />
@@ -395,6 +402,17 @@ export function AdminProjectsPage() {
           </Surface>
         </div>
       ) : null}
+      <ImportDraftPackageModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={(created) => {
+          setFeedback({
+            kind: 'success',
+            text: `Imported unpublished draft "${created.name}" (/${created.slug}). Open it in the editor to review brochure sources before publishing.`,
+          });
+          void loadProjects();
+        }}
+      />
     </div>
   );
 }

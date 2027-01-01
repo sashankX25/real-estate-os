@@ -429,6 +429,31 @@ export const AdminCmsApi = {
       body: JSON.stringify(payload),
     });
   },
+  importDraftPackage(payload: {
+    projectId: string;
+    slug: string;
+    siteLocationId?: string;
+    draftPayload: Record<string, unknown>;
+    connectivityMap?: Record<string, unknown> | null;
+    connectivityDestinations?: readonly Record<string, unknown>[];
+  }) {
+    return requestJson<{
+      project: {
+        id: string;
+        slug: string;
+        name: string;
+        published: false;
+        publicationStatus: 'draft';
+        documentsCount: number;
+        connectivityDestinationsCount: number;
+        sourceReferencesCount: number;
+        masterplanMarkersCount: number;
+      };
+    }>('/api/admin/import-draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
 };
 
 export async function fileToBase64(file: Blob): Promise<string> {

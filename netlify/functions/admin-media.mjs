@@ -219,8 +219,9 @@ export default async function handler(req) {
         };
         const inserted = await restRequest(db.config, 'media_assets', {
           method: 'POST',
+          query: 'on_conflict=id',
           body: row,
-          prefer: 'return=representation',
+          prefer: 'resolution=merge-duplicates,return=representation',
         });
         const savedRow = Array.isArray(inserted) ? inserted[0] : row;
         return jsonResponse({ ok: true, item: rowToMediaDto(savedRow) }, 201);
