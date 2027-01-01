@@ -16,7 +16,7 @@ export default async function handler(req) {
 
     try {
       const rows = await restRequest(db.config, 'company_settings', {
-        query: 'select=*&limit=1',
+        query: 'select=*&id=neq.homepage-meraki&limit=1',
       });
       const row = Array.isArray(rows) ? rows[0] : null;
       return jsonResponse({
@@ -56,7 +56,7 @@ export default async function handler(req) {
 
     try {
       const existingRows = await restRequest(db.config, 'company_settings', {
-        query: 'select=id,published_payload,content_version,published_at&limit=1',
+        query: 'select=id,published_payload,content_version,published_at&id=neq.homepage-meraki&limit=1',
       });
       const existing = Array.isArray(existingRows) ? existingRows[0] : null;
       const rowId = existing?.id || COMPANY_ROW_ID;

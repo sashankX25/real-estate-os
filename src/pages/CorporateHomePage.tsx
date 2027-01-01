@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import {
   EditorialShowcaseSection,
   EnquirySection,
   ExpertiseSection,
+  FeaturedProjectPopup,
   HeroSection,
   OverviewSection,
   ProjectsSection,
@@ -19,16 +20,41 @@ import {
   OVERVIEW_CONTENT,
   SHOWCASE_CONTENT,
 } from '@/data';
+import { DEFAULT_HOMEPAGE_CONFIG, mergeHomepageConfig } from '@/data/homepageDefaults';
 import { useDocumentMeta } from '@/hooks';
 import { CorporateShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
-import type { CompanyProfile, ProjectRecord } from '@/types';
+import type { CompanyProfile, HomepageConfig, HomepageSectionConfig, ProjectRecord } from '@/types';
 
-export function CorporateHomePage() {
+export interface CorporateHomePageProps {
+  /** Provided ONLY by AdminDraftPreviewPage to preview unpublished homepage drafts. */
+  readonly previewConfig?: HomepageConfig;
+  readonly previewProjects?: readonly ProjectRecord[];
+}
+
+export function CorporateHomePage({ previewConfig, previewProjects }: CorporateHomePageProps = {}) {
   const [company, setCompany] = useState<CompanyProfile>(DEMO_COMPANY_PROFILE);
-  const [publishedProjects, setPublishedProjects] = useState<ProjectRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [homepageConfig, setHomepageConfig] = useState<HomepageConfig>(
+    previewConfig ? mergeHomepageConfig(previewConfig) : DEFAULT_HOMEPAGE_CONFIG,
+  );
+  const [publishedProjects, setPublishedProjects] = useState<ProjectRecord[]>(
+    previewProjects ? [...previewProjects] : [],
+  );
+  const [loading, setLoading] = useState(!previewProjects);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (previewConfig) {
+      setHomepageConfig(mergeHomepageConfig(previewConfig));
+    }
+  }, [previewConfig]);
+
+  useEffect(() => {
+    if (previewProjects) {
+      setPublishedProjects([...previewProjects]);
+      setLoading(false);
+    }
+  }, [previewProjects]);
 
   const loadPublicSite = useCallback(async () => {
     setLoading(true);
@@ -36,16 +62,21 @@ export function CorporateHomePage() {
     const res = await PublicCmsApi.getSite();
     if (!res.ok) {
       setError(res.error);
-      setPublishedProjects([]);
+      if (!previewProjects) setPublishedProjects([]);
       setLoading(false);
       return;
     }
     if (res.company) {
       setCompany(res.company);
     }
-    setPublishedProjects(res.projects);
+    if (!previewConfig && res.homepage) {
+      setHomepageConfig(mergeHomepageConfig(res.homepage));
+    }
+    if (!previewProjects) {
+      setPublishedProjects(res.projects);
+    }
     setLoading(false);
-  }, []);
+  }, [previewConfig, previewProjects]);
 
   useEffect(() => {
     void loadPublicSite();
@@ -56,67 +87,232 @@ export function CorporateHomePage() {
     description: company.seo.description,
   });
 
+  // Apply featured project selection, order, and display title/description overrides (published only).
+  const displayProjects = useMemo<ProjectRecord[]>(() => {
+    const pubOnly = publishedProjects.filter((p) => p.published && p.status !== 'archived');
+    const feat = homepageConfig.featuredProjects;
+    if (!feat.enabled) return [];
+    if (!feat.items || feat.items.length === 0) return pubOnly;
+
+    const byId = new Map(pubOnly.map((p) => [p.id, p]));
+    const picked: ProjectRecord[] = [];
+    for (const item of feat.items) {
+      const base = byId.get(item.projectId);
+      if (!base) continue;
+      picked.push({
+        ...base,
+        name: item.titleOverride?.trim() || base.name,
+        subtitle: item.descriptionOverride?.trim() || base.subtitle,
+      });
+    }
+    return picked.length > 0 ? picked : pubOnly;
+  }, [publishedProjects, homepageConfig.featuredProjects]);
+
+  // Apply homepage contact overrides only when configured so company defaults remain intact.
+  const effectiveCompany = useMemo<CompanyProfile>(() => {
+    const c = homepageConfig.contact;
+    return {
+      ...company,
+      contact: {
+        ...company.contact,
+        phone: c.phone?.trim() || company.contact.phone,
+        email: c.email?.trim() || company.contact.email,
+        officeAddress: c.officeAddress?.trim() || company.contact.officeAddress,
+      },
+    };
+  }, [company, homepageConfig.contact]);
+
+  const hero = homepageConfig.hero;
+
+  const renderSection = (sec: HomepageSectionConfig) => {
+    if (!sec.enabled) return null;
+
+    switch (sec.id) {
+      case 'overview':
+        return (
+          <OverviewSection
+            key="overview"
+            eyebrow={sec.eyebrow || OVERVIEW_CONTENT.eyebrow}
+            headline={sec.headline || OVERVIEW_CONTENT.headline}
+            paragraphs={
+              sec.paragraphs && sec.paragraphs.length > 0
+                ? sec.paragraphs
+                : OVERVIEW_CONTENT.paragraphs
+            }
+            pillars={OVERVIEW_CONTENT.pillars}
+            image={
+              sec.image?.url
+                ? {
+                    url: sec.image.url,
+                    alt: sec.image.alt,
+                    width: sec.image.width ?? OVERVIEW_CONTENT.image.width,
+                    height: sec.image.height ?? OVERVIEW_CONTENT.image.height,
+                  }
+                : OVERVIEW_CONTENT.image
+            }
+          />
+        );
+
+      case 'stats':
+        return (
+          <StatsSection
+            key="stats"
+            stats={DEMO_ANIMATED_STATS}
+            demoLabel={sec.headline || 'Illustrative Figures'}
+          />
+        );
+
+      case 'projects':
+        if (!homepageConfig.featuredProjects.enabled) return null;
+        if (loading) {
+          return (
+            <Section key="projects" id="projects" tone="canvas" spacing="default">
+              <Container>
+                <div className="flex items-center justify-center gap-2.5 py-16 font-mono text-xs uppercase tracking-[0.12em] text-ink-muted">
+                  <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
+                  Loading portfolio…
+                </div>
+              </Container>
+            </Section>
+          );
+        }
+        if (error) {
+          return (
+            <Section key="projects" id="projects" tone="canvas" spacing="default">
+              <Container width="narrow">
+                <div
+                  role="alert"
+                  className="rounded-sm border border-[#C47958]/45 bg-[#F8EFEA] p-6 text-center text-sm text-[#5C301E]"
+                >
+                  <AlertCircle className="mx-auto h-6 w-6 text-[#B35D3B]" aria-hidden="true" />
+                  <p className="mt-3 font-display text-2xl font-medium text-ink">
+                    Portfolio temporarily unavailable
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed">
+                    We are momentarily unable to load our current developments. Please try again in
+                    a moment.
+                  </p>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => void loadPublicSite()}
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Retry</span>
+                  </Button>
+                </div>
+              </Container>
+            </Section>
+          );
+        }
+        if (displayProjects.length === 0) {
+          return (
+            <Section key="projects" id="projects" tone="canvas" spacing="default">
+              <Container width="narrow" className="text-center">
+                <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
+                  Portfolio
+                </p>
+                <h2 className="mt-3 font-display text-3xl font-medium text-ink">
+                  Upcoming developments coming soon.
+                </h2>
+                <p className="mt-2 text-sm text-ink-secondary">
+                  Our curated portfolio will be unveiled shortly. Reach out to our advisory team for
+                  private previews.
+                </p>
+              </Container>
+            </Section>
+          );
+        }
+        return (
+          <ProjectsSection
+            key="projects"
+            projects={displayProjects}
+            eyebrow={sec.eyebrow || 'Selected Portfolio'}
+            headline={sec.headline || 'Developments curated for lasting value.'}
+          />
+        );
+
+      case 'expertise':
+        return (
+          <ExpertiseSection
+            key="expertise"
+            items={EXPERTISE_ITEMS}
+            eyebrow={sec.eyebrow}
+            headline={sec.headline}
+            description={sec.description}
+          />
+        );
+
+      case 'showcase':
+        return (
+          <EditorialShowcaseSection
+            key="showcase"
+            eyebrow={sec.eyebrow || SHOWCASE_CONTENT.eyebrow}
+            headline={sec.headline || SHOWCASE_CONTENT.headline}
+            body={sec.description || SHOWCASE_CONTENT.body}
+            image={
+              sec.image?.url
+                ? {
+                    url: sec.image.url,
+                    alt: sec.image.alt,
+                    width: sec.image.width ?? SHOWCASE_CONTENT.image.width,
+                    height: sec.image.height ?? SHOWCASE_CONTENT.image.height,
+                  }
+                : SHOWCASE_CONTENT.image
+            }
+            slides={SHOWCASE_CONTENT.slides}
+            highlights={SHOWCASE_CONTENT.highlights}
+          />
+        );
+
+      case 'enquire':
+        return (
+          <EnquirySection
+            key="enquire"
+            company={effectiveCompany}
+            projects={publishedProjects}
+            eyebrow={homepageConfig.contact.eyebrow || sec.eyebrow}
+            headline={homepageConfig.contact.headline || sec.headline}
+            description={homepageConfig.contact.description || sec.description}
+            submitLabel={homepageConfig.contact.submitLabel}
+          />
+        );
+
+      default:
+        return null;
+    }
+  };
+
   return (
-    <CorporateShell company={company} navItems={CORPORATE_NAV_ITEMS}>
-      <HeroSection {...HERO_CONTENT} />
+    <CorporateShell
+      company={effectiveCompany}
+      navItems={CORPORATE_NAV_ITEMS}
+      footerIntro={homepageConfig.footer.introduction}
+      footerLinks={homepageConfig.footer.links}
+      footerCopyright={homepageConfig.footer.copyrightText}
+    >
+      <HeroSection
+        eyebrow={hero.eyebrow || HERO_CONTENT.eyebrow}
+        headline={hero.headline || HERO_CONTENT.headline}
+        subheadline={hero.subheadline || HERO_CONTENT.subheadline}
+        primaryCta={hero.primaryCta}
+        secondaryCta={hero.secondaryCta}
+        image={hero.image?.url ? hero.image : HERO_CONTENT.image}
+        caption={hero.caption}
+        focalPoint={hero.focalPoint}
+        overlayOpacity={hero.overlayOpacity}
+      />
 
-      <OverviewSection {...OVERVIEW_CONTENT} />
+      {homepageConfig.sections.map(renderSection)}
 
-      <StatsSection stats={DEMO_ANIMATED_STATS} />
-
-      {loading ? (
-        <Section id="projects" tone="canvas" spacing="default">
-          <Container>
-            <div className="flex items-center justify-center gap-2.5 py-16 font-mono text-xs uppercase tracking-[0.12em] text-ink-muted">
-              <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
-              Loading portfolio…
-            </div>
-          </Container>
-        </Section>
-      ) : error ? (
-        <Section id="projects" tone="canvas" spacing="default">
-          <Container width="narrow">
-            <div
-              role="alert"
-              className="rounded-sm border border-[#C47958]/45 bg-[#F8EFEA] p-6 text-center text-sm text-[#5C301E]"
-            >
-              <AlertCircle className="mx-auto h-6 w-6 text-[#B35D3B]" aria-hidden="true" />
-              <p className="mt-3 font-display text-2xl font-medium text-ink">
-                Portfolio temporarily unavailable
-              </p>
-              <p className="mt-2 text-xs leading-relaxed">
-                We are momentarily unable to load our current developments. Please try again in a
-                moment.
-              </p>
-              <Button variant="secondary" size="sm" className="mt-4" onClick={() => void loadPublicSite()}>
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Retry</span>
-              </Button>
-            </div>
-          </Container>
-        </Section>
-      ) : publishedProjects.length === 0 ? (
-        <Section id="projects" tone="canvas" spacing="default">
-          <Container width="narrow" className="text-center">
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">Portfolio</p>
-            <h2 className="mt-3 font-display text-3xl font-medium text-ink">
-              Upcoming developments coming soon.
-            </h2>
-            <p className="mt-2 text-sm text-ink-secondary">
-              Our curated portfolio will be unveiled shortly. Reach out to our advisory team for
-              private previews.
-            </p>
-          </Container>
-        </Section>
-      ) : (
-        <ProjectsSection projects={publishedProjects} />
-      )}
-
-      <ExpertiseSection items={EXPERTISE_ITEMS} />
-
-      <EditorialShowcaseSection {...SHOWCASE_CONTENT} />
-
-      <EnquirySection company={company} projects={publishedProjects} />
+      {/* Optional Featured Project Popup — rendered strictly on corporate homepage (never microsites/admin) */}
+      {!previewConfig && homepageConfig.featuredPopup.enabled ? (
+        <FeaturedProjectPopup
+          config={homepageConfig.featuredPopup}
+          publishedProjects={publishedProjects}
+        />
+      ) : null}
     </CorporateShell>
   );
 }

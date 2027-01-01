@@ -14,9 +14,12 @@ export default async function handler(req) {
   if (!db.ok) return db.response;
 
   try {
-    const [companyRows, projectRows] = await Promise.all([
+    const [companyRows, homepageRows, projectRows] = await Promise.all([
       restRequest(db.config, 'company_settings', {
-        query: 'select=id,published_payload,content_version,published_at,updated_at&limit=1',
+        query: 'select=id,published_payload,content_version,published_at,updated_at&id=neq.homepage-meraki&limit=1',
+      }),
+      restRequest(db.config, 'company_settings', {
+        query: 'select=id,published_payload,content_version,published_at,updated_at&id=eq.homepage-meraki&limit=1',
       }),
       restRequest(db.config, 'projects', {
         query:
@@ -25,12 +28,14 @@ export default async function handler(req) {
     ]);
 
     const companyRow = Array.isArray(companyRows) ? companyRows[0] : null;
+    const homepageRow = Array.isArray(homepageRows) ? homepageRows[0] : null;
     const company = companyRow?.published_payload ?? null;
+    const homepage = homepageRow?.published_payload ?? null;
     const projects = (Array.isArray(projectRows) ? projectRows : [])
       .map(buildPublicProjectSummary)
       .filter(Boolean);
 
-    const versionToken = `${companyRow?.content_version ?? 0}-${projects
+    const versionToken = `${companyRow?.content_version ?? 0}-${homepageRow?.content_version ?? 0}-${projects
       .map((p) => `${p.id}:${p.contentVersion ?? 1}`)
       .join(',')}`;
     const etag = `"meraki-site-${Buffer.from(versionToken).toString('base64url').slice(0, 24)}"`;
@@ -49,6 +54,7 @@ export default async function handler(req) {
       {
         ok: true,
         company,
+        homepage,
         projects,
         contentVersion: companyRow?.content_version ?? 1,
         generatedAt: new Date().toISOString(),

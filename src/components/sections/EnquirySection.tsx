@@ -31,6 +31,10 @@ export interface EnquirySectionProps {
   readonly company: CompanyProfile;
   readonly projects: readonly ProjectRecord[];
   readonly preselectedProjectId?: string;
+  readonly eyebrow?: string;
+  readonly headline?: string;
+  readonly description?: string;
+  readonly submitLabel?: string;
 }
 
 const PHONE_REGEX = /^[+\d][\d\s-]{8,18}\d$/;
@@ -55,7 +59,15 @@ function validateForm(values: FormValues): FormErrors {
   return errors;
 }
 
-export function EnquirySection({ company, projects, preselectedProjectId }: EnquirySectionProps) {
+export function EnquirySection({
+  company,
+  projects,
+  preselectedProjectId,
+  eyebrow = 'Private Enquiry',
+  headline = 'Begin a conversation.',
+  description = 'Request project briefs, schedule a guided advisory call, or discuss an exclusive development mandate.',
+  submitLabel = 'Submit Enquiry',
+}: EnquirySectionProps) {
   const reducedMotion = useReducedMotion();
   const [values, setValues] = useState<FormValues>({
     fullName: '',
@@ -144,14 +156,13 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-5">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-              Private Enquiry
+              {eyebrow}
             </p>
             <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
-              Begin a conversation.
+              {headline}
             </h2>
             <p className="mt-5 text-base leading-relaxed text-ink-secondary">
-              Request project briefs, schedule a guided advisory call, or discuss an exclusive
-              development mandate.
+              {description}
             </p>
 
             {company.contact.officeAddress.trim() ||
@@ -354,7 +365,7 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
 
                   <div className="pt-2">
                     <Button type="submit" variant="primary" size="lg" disabled={submitting} className="w-full sm:w-auto">
-                      {submitting ? 'Submitting…' : 'Submit Enquiry'}
+                      {submitting ? 'Submitting…' : submitLabel}
                     </Button>
                   </div>
                 </form>

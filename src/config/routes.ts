@@ -28,6 +28,8 @@ export const ROUTES = {
     enquiries: '/admin/enquiries',
     media: '/admin/media',
     settings: '/admin/settings',
+    homepage: '/admin/homepage',
+    homepagePreview: '/admin/homepage/preview',
   },
   dev: {
     masterplanEditor: '/dev/masterplan-editor',

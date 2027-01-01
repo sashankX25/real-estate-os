@@ -7,12 +7,22 @@ export interface CorporateShellProps {
   readonly company: CompanyProfile;
   readonly navItems: readonly NavItem[];
   readonly children: ReactNode;
+  readonly footerIntro?: string;
+  readonly footerLinks?: readonly NavItem[];
+  readonly footerCopyright?: string;
 }
 
 /**
  * Full-bleed editorial shell for the corporate website homepage.
  */
-export function CorporateShell({ company, navItems, children }: CorporateShellProps) {
+export function CorporateShell({
+  company,
+  navItems,
+  children,
+  footerIntro,
+  footerLinks,
+  footerCopyright,
+}: CorporateShellProps) {
   return (
     <div id="top" className="flex min-h-svh flex-col bg-canvas text-ink">
       <SkipLink targetId="corporate-main" />
@@ -24,7 +34,13 @@ export function CorporateShell({ company, navItems, children }: CorporateShellPr
       <main id="corporate-main" className="flex-1">
         {children}
       </main>
-      <CorporateFooter company={company} navItems={navItems} />
+      <CorporateFooter
+        company={company}
+        navItems={navItems}
+        introOverride={footerIntro}
+        linksOverride={footerLinks}
+        copyrightOverride={footerCopyright}
+      />
     </div>
   );
 }

@@ -5,6 +5,7 @@ import type {
   CompanyProfile,
   ConnectivityStudioDocument,
   DocumentDownloadLog,
+  HomepageConfig,
   LeadSource,
   LeadStatus,
   ProjectRecord,
@@ -77,6 +78,7 @@ export const PublicCmsApi = {
   getSite() {
     return requestJson<{
       company: CompanyProfile | null;
+      homepage: HomepageConfig | null;
       projects: ProjectRecord[];
       contentVersion: number;
       generatedAt: string;
@@ -452,6 +454,55 @@ export const AdminCmsApi = {
     }>('/api/admin/import-draft', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+  getHomepage() {
+    return requestJson<{
+      draft: HomepageConfig | null;
+      published: HomepageConfig | null;
+      hasUnpublishedChanges: boolean;
+      publishedAt: string | null;
+      updatedAt: string | null;
+      contentVersion: number;
+    }>('/api/admin/homepage', { cache: 'no-store' });
+  },
+  saveHomepageDraft(homepage: HomepageConfig) {
+    return requestJson<{
+      draft: HomepageConfig;
+      published: HomepageConfig | null;
+      hasUnpublishedChanges: boolean;
+      publishedAt: string | null;
+      updatedAt: string;
+      contentVersion: number;
+    }>('/api/admin/homepage', {
+      method: 'PUT',
+      body: JSON.stringify({ action: 'save-draft', homepage }),
+    });
+  },
+  publishHomepage(homepage: HomepageConfig) {
+    return requestJson<{
+      draft: HomepageConfig;
+      published: HomepageConfig;
+      hasUnpublishedChanges: boolean;
+      publishedAt: string;
+      updatedAt: string;
+      contentVersion: number;
+    }>('/api/admin/homepage', {
+      method: 'PUT',
+      body: JSON.stringify({ action: 'publish', homepage }),
+    });
+  },
+  revertHomepage() {
+    return requestJson<{
+      draft: HomepageConfig | null;
+      published: HomepageConfig | null;
+      hasUnpublishedChanges: boolean;
+      publishedAt: string | null;
+      updatedAt: string;
+      contentVersion: number;
+    }>('/api/admin/homepage', {
+      method: 'POST',
+      body: JSON.stringify({ action: 'revert' }),
     });
   },
 };

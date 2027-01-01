@@ -14,9 +14,17 @@ const ICON_MAP = {
 
 export interface ExpertiseSectionProps {
   readonly items: readonly ExpertiseItem[];
+  readonly eyebrow?: string;
+  readonly headline?: string;
+  readonly description?: string;
 }
 
-export function ExpertiseSection({ items }: ExpertiseSectionProps) {
+export function ExpertiseSection({
+  items,
+  eyebrow = 'Capabilities',
+  headline = 'From raw parcel to enduring neighbourhood.',
+  description = 'Integrated development planning and mandate discipline across every stage of a real estate lifecycle.',
+}: ExpertiseSectionProps) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -46,14 +54,13 @@ export function ExpertiseSection({ items }: ExpertiseSectionProps) {
       <Container>
         <div className="max-w-2xl">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-            Capabilities
+            {eyebrow}
           </p>
           <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
-            From raw parcel to enduring neighbourhood.
+            {headline}
           </h2>
           <p className="mt-4 text-base leading-relaxed text-ink-secondary">
-            Integrated development planning and mandate discipline across every stage of a real
-            estate lifecycle.
+            {description}
           </p>
         </div>
 

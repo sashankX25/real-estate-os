@@ -4,6 +4,8 @@ export { EnquirySection } from './EnquirySection';
 export type { EnquirySectionProps } from './EnquirySection';
 export { ExpertiseSection } from './ExpertiseSection';
 export type { ExpertiseSectionProps } from './ExpertiseSection';
+export { FeaturedProjectPopup } from './FeaturedProjectPopup';
+export type { FeaturedProjectPopupProps } from './FeaturedProjectPopup';
 export { HeroSection } from './HeroSection';
 export type { HeroSectionProps } from './HeroSection';
 export { OverviewSection } from './OverviewSection';

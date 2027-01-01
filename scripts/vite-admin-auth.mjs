@@ -13,6 +13,7 @@ function matchFunctionRoute(urlPath) {
   if (urlPath === '/api/admin/projects') return { file: 'admin-projects.mjs', params: {} };
   if (urlPath === '/api/admin/media') return { file: 'admin-media.mjs', params: {} };
   if (urlPath === '/api/admin/company') return { file: 'admin-company.mjs', params: {} };
+  if (urlPath === '/api/admin/homepage') return { file: 'admin-homepage.mjs', params: {} };
   if (urlPath === '/api/admin/enquiries') return { file: 'admin-enquiries.mjs', params: {} };
   if (urlPath === '/api/admin/downloads') return { file: 'admin-downloads.mjs', params: {} };
   if (urlPath === '/api/admin/migrate-local') return { file: 'admin-migrate-local.mjs', params: {} };

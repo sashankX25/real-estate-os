@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   Inbox,
   LayoutDashboard,
+  LayoutTemplate,
   Loader2,
   LogOut,
   Menu,
@@ -23,6 +24,7 @@ export interface AdminLayoutProps {
 
 const ADMIN_NAV = [
   { to: ROUTES.admin.root, label: 'Dashboard', icon: LayoutDashboard, end: true },
+  { to: ROUTES.admin.homepage, label: 'Homepage', icon: LayoutTemplate, end: false },
   { to: ROUTES.admin.projects, label: 'Projects', icon: FolderKanban, end: false },
   { to: ROUTES.admin.enquiries, label: 'Enquiries', icon: Inbox, end: false },
   { to: ROUTES.admin.media, label: 'Media Library', icon: ImageIcon, end: false },

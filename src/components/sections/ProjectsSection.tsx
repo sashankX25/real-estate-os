@@ -37,9 +37,15 @@ const CATEGORY_LABEL: Record<ProjectCategory, string> = {
 
 export interface ProjectsSectionProps {
   readonly projects: readonly ProjectRecord[];
+  readonly eyebrow?: string;
+  readonly headline?: string;
 }
 
-export function ProjectsSection({ projects }: ProjectsSectionProps) {
+export function ProjectsSection({
+  projects,
+  eyebrow = 'Selected Portfolio',
+  headline = 'Developments curated for lasting value.',
+}: ProjectsSectionProps) {
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
   const count = projects.length;
@@ -102,10 +108,10 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-              Selected Portfolio
+              {eyebrow}
             </p>
             <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
-              Developments curated for lasting value.
+              {headline}
             </h2>
           </div>
 
@@ -188,7 +194,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                 aria-expanded={active}
                 aria-label={
                   active
-                    ? `${project.name} — active project. Click to open microsite.`
+                    ? `${project.name} — active project. Click to explore project.`
                     : `Expand ${project.name}`
                 }
                 onClick={() => handlePanelClick(project, index)}
@@ -296,7 +302,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                           onClick={(event) => event.stopPropagation()}
                           className="inline-flex h-10 items-center gap-2 rounded-sm bg-canvas px-4 text-xs font-semibold uppercase tracking-[0.12em] text-brand transition-colors hover:bg-accent-soft"
                         >
-                          <span>Explore Microsite</span>
+                          <span>Explore Project</span>
                           <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
                       </div>
@@ -363,7 +369,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                         to={micrositeUrl}
                         className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm bg-canvas px-4 text-xs font-semibold uppercase tracking-[0.12em] text-brand"
                       >
-                        <span>Explore Microsite</span>
+                        <span>Explore Project</span>
                         <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                       </Link>
                     </div>

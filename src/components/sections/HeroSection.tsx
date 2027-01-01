@@ -18,6 +18,8 @@ export interface HeroSectionProps {
     readonly height: number;
   };
   readonly caption?: string;
+  readonly focalPoint?: string;
+  readonly overlayOpacity?: number;
 }
 
 export function HeroSection({
@@ -28,6 +30,8 @@ export function HeroSection({
   secondaryCta,
   image,
   caption,
+  focalPoint = '50% 50%',
+  overlayOpacity = 0.6,
 }: HeroSectionProps) {
   const heroRef = useRef<HTMLElement>(null);
   const bgRef = useRef<HTMLImageElement>(null);
@@ -54,6 +58,8 @@ export function HeroSection({
     });
   }, []);
 
+  const clampedOverlay = Math.min(0.95, Math.max(0.2, overlayOpacity));
+
   return (
     <section
       ref={heroRef}
@@ -69,16 +75,19 @@ export function HeroSection({
         height={image.height}
         decoding="async"
         fetchPriority="high"
-        className="absolute inset-0 h-full w-full object-cover object-center will-change-transform"
+        style={{ objectPosition: focalPoint }}
+        className="absolute inset-0 h-full w-full object-cover will-change-transform"
       />
 
       {/* Restrained architectural scrims for strong text contrast */}
       <div
         aria-hidden="true"
+        style={{ opacity: clampedOverlay / 0.6 }}
         className="absolute inset-0 bg-gradient-to-t from-surface-deep/90 via-surface-deep/40 to-surface-deep/35"
       />
       <div
         aria-hidden="true"
+        style={{ opacity: clampedOverlay / 0.6 }}
         className="absolute inset-0 bg-gradient-to-r from-surface-deep/70 via-surface-deep/20 to-transparent"
       />
 

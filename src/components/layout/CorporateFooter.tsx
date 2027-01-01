@@ -9,9 +9,18 @@ import type { CompanyProfile } from '@/types';
 export interface CorporateFooterProps {
   readonly company: CompanyProfile;
   readonly navItems: readonly NavItem[];
+  readonly introOverride?: string;
+  readonly linksOverride?: readonly NavItem[];
+  readonly copyrightOverride?: string;
 }
 
-export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
+export function CorporateFooter({
+  company,
+  navItems,
+  introOverride,
+  linksOverride,
+  copyrightOverride,
+}: CorporateFooterProps) {
   const year = new Date().getFullYear();
   const hasSocialLinks = company.contact.socialLinks.length > 0;
   const hasAnyContact = Boolean(
@@ -20,6 +29,8 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
       company.contact.email.trim(),
   );
   const isMeraki = company.brandName.toLowerCase().includes('meraki');
+  const displayIntro = introOverride?.trim() || company.summary;
+  const footerLinks = linksOverride && linksOverride.length > 0 ? linksOverride : null;
 
   return (
     <footer className="bg-surface-deep text-ink-inverse">
@@ -43,7 +54,7 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
             </a>
 
             <p className="mt-5 max-w-sm text-sm leading-relaxed text-ink-inverse-muted">
-              {company.summary}
+              {displayIntro}
             </p>
 
             {company.isDemoData ? (
@@ -61,24 +72,39 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
               Navigation
             </h2>
             <ul className="mt-5 space-y-3 text-sm">
-              {navItems.map((item) => (
-                <li key={item.href}>
-                  <a
-                    href={item.href}
-                    className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
-                  >
-                    {item.label}
-                  </a>
-                </li>
-              ))}
-              <li>
-                <a
-                  href={ROUTES.corporate.enquire}
-                  className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
-                >
-                  Enquire
-                </a>
-              </li>
+              {footerLinks
+                ? footerLinks.map((item, idx) => (
+                    <li key={`${item.href}-${idx}`}>
+                      <a
+                        href={item.href}
+                        className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                      >
+                        {item.label}
+                      </a>
+                    </li>
+                  ))
+                : (
+                  <>
+                    {navItems.map((item) => (
+                      <li key={item.href}>
+                        <a
+                          href={item.href}
+                          className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                        >
+                          {item.label}
+                        </a>
+                      </li>
+                    ))}
+                    <li>
+                      <a
+                        href={ROUTES.corporate.enquire}
+                        className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                      >
+                        Enquire
+                      </a>
+                    </li>
+                  </>
+                )}
             </ul>
           </div>
 
@@ -148,7 +174,7 @@ export function CorporateFooter({ company, navItems }: CorporateFooterProps) {
 
         <div className="flex flex-col gap-3 text-xs text-ink-inverse-muted sm:flex-row sm:items-center sm:justify-between">
           <p>
-            © {year} {company.legalName}.
+            {copyrightOverride?.trim() || `© ${year} ${company.legalName}.`}
           </p>
           {company.isDemoData ? (
             <p className="font-mono text-[11px] tracking-[0.04em]">

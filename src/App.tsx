@@ -47,6 +47,14 @@ const AdminMediaLibraryPage = lazy(() =>
 const AdminSettingsPage = lazy(() =>
   import('@/pages/admin/AdminSettingsPage').then((mod) => ({ default: mod.AdminSettingsPage })),
 );
+const AdminHomepagePage = lazy(() =>
+  import('@/pages/admin/AdminHomepagePage').then((mod) => ({ default: mod.AdminHomepagePage })),
+);
+const AdminHomepagePreviewPage = lazy(() =>
+  import('@/pages/admin/AdminHomepagePreviewPage').then((mod) => ({
+    default: mod.AdminHomepagePreviewPage,
+  })),
+);
 
 // Development-only standalone prototypes (remain dev-gated).
 const DevMasterplanEditorPage = import.meta.env.DEV
@@ -188,6 +196,15 @@ export function App() {
                 </ProtectedAdminPage>
               }
             />
+            <Route
+              path={ROUTES.admin.homepage}
+              element={
+                <ProtectedAdminPage>
+                  <AdminHomepagePage />
+                </ProtectedAdminPage>
+              }
+            />
+            <Route path={ROUTES.admin.homepagePreview} element={<AdminHomepagePreviewPage />} />
           </Route>
 
           {/* Dev-only standalone editor prototypes */}
