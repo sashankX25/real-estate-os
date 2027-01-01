@@ -274,7 +274,10 @@ export function ConnectivitySvgMap({
 
   const renderDockContent = (landmark: LocationLandmark, fullscreenCompact = false) => {
     const meta = LANDMARK_CATEGORY_META[landmark.category];
-    const Icon = landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : LANDMARK_ICON_MAP[meta.defaultIcon];
+    const Icon =
+      (landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : undefined) ??
+      LANDMARK_ICON_MAP[meta.defaultIcon] ??
+      LANDMARK_ICON_MAP['map-pin'];
 
     return (
       <div
@@ -625,9 +628,10 @@ export function ConnectivitySvgMap({
             {/* Meaningful Icon Landmark Markers with non-overlapping destination labels */}
             {landmarks.map((landmark, index) => {
               const meta = LANDMARK_CATEGORY_META[landmark.category];
-              const Icon = landmark.icon
-                ? LANDMARK_ICON_MAP[landmark.icon]
-                : LANDMARK_ICON_MAP[meta.defaultIcon];
+              const Icon =
+                (landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : undefined) ??
+                LANDMARK_ICON_MAP[meta.defaultIcon] ??
+                LANDMARK_ICON_MAP['map-pin'];
               const norm = resolveLandmarkPosition(
                 landmark,
                 index,

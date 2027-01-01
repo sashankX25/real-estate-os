@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowUp,
+  BookOpen,
   CheckCircle2,
   Eye,
   FileText,
@@ -52,7 +53,8 @@ type EditorTab =
   | 'amenities'
   | 'connectivity'
   | 'masterplan'
-  | 'documents';
+  | 'documents'
+  | 'sources';
 
 const TABS: readonly { readonly id: EditorTab; readonly label: string; readonly icon: typeof Settings2 }[] = [
   { id: 'general', label: 'General & SEO', icon: Settings2 },
@@ -62,6 +64,7 @@ const TABS: readonly { readonly id: EditorTab; readonly label: string; readonly 
   { id: 'connectivity', label: 'Connectivity Map', icon: MapPin },
   { id: 'masterplan', label: 'Masterplan', icon: MapIcon },
   { id: 'documents', label: 'Documents & Gating', icon: FileText },
+  { id: 'sources', label: 'Brochure Sources', icon: BookOpen },
 ];
 
 export function AdminProjectEditorPage() {
@@ -82,6 +85,7 @@ export function AdminProjectEditorPage() {
     | null
     | { kind: 'hero' }
     | { kind: 'gallery-new' }
+    | { kind: 'masterplan' }
     | { kind: 'doc-file'; docId: string }
   >(null);
 
@@ -209,7 +213,8 @@ export function AdminProjectEditorPage() {
   };
 
   const handleEnableInteractiveMasterplan = () => {
-    const imgUrl = project.masterplanPreview?.image.url ?? project.heroMedia?.url ?? '';
+    const previewImg = project.masterplanPreview?.image;
+    const imgUrl = previewImg?.url ?? '';
     setProject((p) =>
       p
         ? {
@@ -218,24 +223,13 @@ export function AdminProjectEditorPage() {
               id: `mp-${p.id}`,
               projectId: p.id,
               title: `${p.name} Interactive Masterplan`,
-              subtitle: 'Edit zones and markers directly inside CMS.',
+              subtitle: 'Upload the project site layout and place markers.',
               imageUrl: imgUrl,
-              imageAlt: `${p.name} masterplan illustration`,
-              imageWidth: 1200,
-              imageHeight: 800,
-              isDemoData: true,
-              markers: [
-                {
-                  id: `mk-${Date.now().toString(36)}`,
-                  code: 'E1',
-                  title: 'Main Arrival Gate',
-                  category: 'entrance',
-                  description: 'Primary estate arrival plaza.',
-                  status: 'planned',
-                  x: 0.5,
-                  y: 0.72,
-                },
-              ],
+              imageAlt: previewImg?.alt || `${p.name} masterplan`,
+              imageWidth: previewImg?.width || 1200,
+              imageHeight: previewImg?.height || 800,
+              isDemoData: p.isDemoData ?? false,
+              markers: [],
             },
           }
         : p,
@@ -448,16 +442,30 @@ export function AdminProjectEditorPage() {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="pe-subtitle" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-              Subtitle / Headline
-            </label>
-            <input
-              id="pe-subtitle"
-              value={project.subtitle}
-              onChange={(e) => setProject({ ...project, subtitle: e.target.value })}
-              className={inputClass}
-            />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="pe-subtitle" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Subtitle / Headline
+              </label>
+              <input
+                id="pe-subtitle"
+                value={project.subtitle}
+                onChange={(e) => setProject({ ...project, subtitle: e.target.value })}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="pe-developer" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                Developer Name
+              </label>
+              <input
+                id="pe-developer"
+                value={project.developerName ?? ''}
+                placeholder="e.g. Ishtika Homes / Vibranium"
+                onChange={(e) => setProject({ ...project, developerName: e.target.value || undefined })}
+                className={inputClass}
+              />
+            </div>
           </div>
 
           <div>
@@ -1238,6 +1246,8 @@ export function AdminProjectEditorPage() {
             <MasterplanEditor
               key={project.id}
               initialConfig={project.masterplanInteractive}
+              persistenceMode="server"
+              onPickExistingMedia={() => setPickerTarget({ kind: 'masterplan' })}
               onConfigChange={(nextConfig) =>
                 setProject((p) => (p ? { ...p, masterplanInteractive: nextConfig } : p))
               }
@@ -1248,8 +1258,8 @@ export function AdminProjectEditorPage() {
                 No interactive masterplan enabled yet
               </p>
               <p className="mx-auto mt-1 max-w-md text-xs text-ink-secondary">
-                Enable the reusable interactive SVG masterplan editor to place, edit, and save
-                markers for this project.
+                Enable the interactive masterplan editor to upload the site layout artwork and
+                place, edit, and save markers for this project.
               </p>
               <Button variant="primary" size="sm" className="mt-4" onClick={handleEnableInteractiveMasterplan}>
                 <Plus className="h-3.5 w-3.5" />
@@ -1420,9 +1430,85 @@ export function AdminProjectEditorPage() {
         </Surface>
       ) : null}
 
+      {/* TAB 8: Admin-only Brochure Source References */}
+      {tab === 'sources' ? (
+        <Surface variant="elevated" className="space-y-4 p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-3">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-2xl font-medium text-ink">
+                  Brochure Source References
+                </h2>
+                <Badge tone="neutral">Admin Only · Hidden Publicly</Badge>
+              </div>
+              <p className="mt-1 text-xs text-ink-secondary">
+                Internal page-by-page traceability from the source brochure, including items flagged
+                for manual review, conflicts, or missing details. Stripped automatically from public
+                API responses.
+              </p>
+            </div>
+            <Badge tone="accent">{project.sourceReferences?.length ?? 0} References</Badge>
+          </div>
+
+          {!project.sourceReferences || project.sourceReferences.length === 0 ? (
+            <p className="rounded-sm border border-dashed border-border-strong p-6 text-center font-mono text-xs text-ink-muted">
+              No brochure source references recorded for this project.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-sm border border-border-strong">
+              <table className="w-full min-w-[680px] border-collapse text-left text-xs">
+                <thead className="bg-surface-muted font-mono text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+                  <tr>
+                    <th className="border-b border-border px-3 py-2.5">Field / Section</th>
+                    <th className="border-b border-border px-3 py-2.5">Page</th>
+                    <th className="border-b border-border px-3 py-2.5">Status</th>
+                    <th className="border-b border-border px-3 py-2.5">Source Excerpt / Note</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border bg-surface">
+                  {project.sourceReferences.map((ref) => (
+                    <tr key={ref.id} className="align-top">
+                      <td className="px-3 py-2.5 font-medium text-ink">{ref.field}</td>
+                      <td className="px-3 py-2.5 font-mono text-ink-secondary">
+                        p. {ref.pageNumber}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <Badge
+                          tone={
+                            ref.status === 'verified'
+                              ? 'available'
+                              : ref.status === 'conflict'
+                                ? 'sold'
+                                : ref.status === 'review'
+                                  ? 'reserved'
+                                  : 'neutral'
+                          }
+                        >
+                          {ref.status}
+                        </Badge>
+                      </td>
+                      <td className="px-3 py-2.5 text-ink-secondary">
+                        <p className="leading-relaxed">{ref.excerpt}</p>
+                        {ref.note ? (
+                          <p className="mt-1 font-mono text-[10.5px] text-ink-muted">
+                            Note: {ref.note}
+                          </p>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Surface>
+      ) : null}
+
       <MediaPickerModal
         open={Boolean(pickerTarget)}
         filterKind={pickerTarget?.kind === 'doc-file' ? 'document' : 'image'}
+        defaultFolder={pickerTarget?.kind === 'masterplan' ? 'masterplans' : undefined}
+        acceptRasterOnly={pickerTarget?.kind === 'masterplan'}
         onClose={() => setPickerTarget(null)}
         onSelect={(item, url) => {
           if (!pickerTarget) return;
@@ -1453,6 +1539,29 @@ export function AdminProjectEditorPage() {
                   kind: item.kind === 'svg' ? 'svg' : 'image',
                 },
               ],
+            });
+          } else if (pickerTarget.kind === 'masterplan' && url) {
+            setProject((p) =>
+              p?.masterplanInteractive
+                ? {
+                    ...p,
+                    masterplanInteractive: {
+                      ...p.masterplanInteractive,
+                      imageUrl: url,
+                      imageAlt: item.alt || `${p.name} masterplan`,
+                      imageWidth: item.width || p.masterplanInteractive.imageWidth || 1200,
+                      imageHeight: item.height || p.masterplanInteractive.imageHeight || 800,
+                      imageMediaId: item.id,
+                      imageFileName: item.name,
+                    },
+                  }
+                : p,
+            );
+            setFeedback({
+              kind: 'success',
+              text: `Selected "${item.name}" as masterplan artwork. Existing ${
+                project.masterplanInteractive?.markers.length ?? 0
+              } marker(s) preserved. Click "Save Draft" to persist.`,
             });
           } else if (pickerTarget.kind === 'doc-file') {
             setProject({

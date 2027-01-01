@@ -363,7 +363,7 @@ export function buildPublicProjectPayload(row) {
   if (!row || !row.published || row.status === 'archived' || !row.published_payload) {
     return null;
   }
-  const base = row.published_payload;
+  const { sourceReferences: _removedSources, ...base } = row.published_payload;
   const documents = sanitizePublicDocuments(base.documents);
   return {
     ...base,
@@ -431,6 +431,7 @@ function normalizeProjectPayloadForDiff(payload) {
     publicationStatus: _publicationStatus,
     hasUnpublishedChanges: _hasUnpublishedChanges,
     publishedConnectivity: _publishedConnectivity,
+    sourceReferences: _sourceReferences,
     ...rest
   } = payload;
   if (Array.isArray(rest.documents)) {

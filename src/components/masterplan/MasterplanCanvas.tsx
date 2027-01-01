@@ -6,6 +6,8 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import { ImagePlus, RefreshCw, Upload } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
 import { MARKER_CATEGORY_META } from '@/data/masterplan';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { MasterplanMarker } from '@/types';
@@ -28,6 +30,8 @@ export interface MasterplanCanvasProps {
   readonly addMode?: boolean;
   readonly onAddAt?: (coords: { x: number; y: number }) => void;
   readonly onMoveMarker?: (id: string, coords: { x: number; y: number }) => void;
+  readonly onRequestUpload?: () => void;
+  readonly onRequestPickMedia?: () => void;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -56,6 +60,8 @@ export function MasterplanCanvas({
   addMode = false,
   onAddAt,
   onMoveMarker,
+  onRequestUpload,
+  onRequestPickMedia,
 }: MasterplanCanvasProps) {
   const viewportRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
@@ -63,6 +69,8 @@ export function MasterplanCanvas({
 
   const [isPanning, setIsPanning] = useState(false);
   const [draggingMarkerId, setDraggingMarkerId] = useState<string | null>(null);
+  const [imageError, setImageError] = useState(false);
+  const [imageRetryKey, setImageRetryKey] = useState(0);
   const dragOriginRef = useRef<{
     clientX: number;
     clientY: number;
@@ -70,6 +78,14 @@ export function MasterplanCanvas({
     panY: number;
     moved: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    setImageError(false);
+  }, [imageUrl]);
+
+  const hasImageUrl = Boolean(imageUrl && imageUrl.trim());
+  const showEmptyState = !hasImageUrl;
+  const showErrorState = hasImageUrl && imageError;
 
   const clientToNormalized = useCallback((clientX: number, clientY: number) => {
     const stage = stageRef.current;
@@ -111,7 +127,7 @@ export function MasterplanCanvas({
   }, [zoom, pan.x, pan.y, minZoom, maxZoom, onZoomChange, onPanChange, clampPan]);
 
   const handleViewportPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
+    if (event.button !== 0 || showEmptyState || showErrorState) return;
 
     if (editable && addMode && onAddAt) {
       const coords = clientToNormalized(event.clientX, event.clientY);
@@ -191,8 +207,67 @@ export function MasterplanCanvas({
     }
   };
 
-  // Keep SVG pin visual size balanced regardless of zoom level.
-  const pinScale = clamp(1 / Math.sqrt(zoom), 0.58, 1);
+  // Keep SVG pin visual size balanced regardless of artwork resolution and zoom level.
+  const safeWidth = imageWidth > 0 ? imageWidth : 1200;
+  const safeHeight = imageHeight > 0 ? imageHeight : 800;
+  const resolutionScale = clamp(safeWidth / 1200, 0.85, 2.8);
+  const pinScale = clamp(resolutionScale / Math.sqrt(zoom), 0.58, 3.2);
+
+  if (showEmptyState || showErrorState) {
+    return (
+      <div
+        role="region"
+        aria-label={showEmptyState ? 'Masterplan artwork empty state' : 'Masterplan artwork failed to load'}
+        className="flex min-h-[340px] w-full flex-col items-center justify-center rounded-sm border border-dashed border-border-strong bg-surface-muted/70 px-6 py-14 text-center"
+        style={{ aspectRatio: `${safeWidth} / ${safeHeight}` }}
+      >
+        <div className="flex h-12 w-12 items-center justify-center rounded-full border border-border-strong bg-canvas text-accent">
+          <ImagePlus className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <h3 className="mt-4 font-display text-2xl font-medium text-ink">
+          {showEmptyState ? 'Upload Masterplan Artwork' : 'Unable to Load Masterplan Artwork'}
+        </h3>
+        <p className="mt-2 max-w-md text-sm text-ink-secondary">
+          {showEmptyState
+            ? "Add the project's site layout or masterplan image to start placing markers."
+            : 'The configured masterplan image could not be displayed. Retry loading it or upload a replacement PNG, JPG, or WebP image.'}
+        </p>
+
+        {markers.length > 0 && editable ? (
+          <p className="mt-2 font-mono text-[11px] text-ink-muted">
+            {markers.length} saved marker{markers.length === 1 ? '' : 's'} preserved and will appear once artwork is attached.
+          </p>
+        ) : null}
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+          {showErrorState ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setImageError(false);
+                setImageRetryKey((k) => k + 1);
+              }}
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Retry</span>
+            </Button>
+          ) : null}
+          {editable && onRequestUpload ? (
+            <Button variant="primary" size="sm" onClick={onRequestUpload}>
+              <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{showErrorState ? 'Replace Artwork' : 'Upload Artwork'}</span>
+            </Button>
+          ) : null}
+          {editable && onRequestPickMedia ? (
+            <Button variant="secondary" size="sm" onClick={onRequestPickMedia}>
+              <span>Choose Existing Media</span>
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -214,7 +289,7 @@ export function MasterplanCanvas({
               : 'cursor-grab touch-none'
             : 'cursor-default'
       }`}
-      style={{ aspectRatio: `${imageWidth} / ${imageHeight}` }}
+      style={{ aspectRatio: `${safeWidth} / ${safeHeight}` }}
     >
       <div
         ref={stageRef}
@@ -228,17 +303,19 @@ export function MasterplanCanvas({
         }}
       >
         <img
+          key={imageRetryKey}
           src={imageUrl}
           alt={imageAlt}
-          width={imageWidth}
-          height={imageHeight}
+          width={safeWidth}
+          height={safeHeight}
           draggable={false}
           decoding="async"
+          onError={() => setImageError(true)}
           className="pointer-events-none block h-full w-full object-fill"
         />
 
         <svg
-          viewBox={`0 0 ${imageWidth} ${imageHeight}`}
+          viewBox={`0 0 ${safeWidth} ${safeHeight}`}
           className="absolute inset-0 h-full w-full overflow-visible"
           role="group"
           aria-label="Masterplan SVG markers"

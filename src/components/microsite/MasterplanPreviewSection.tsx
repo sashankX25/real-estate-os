@@ -13,7 +13,14 @@ export interface MasterplanPreviewSectionProps {
 
 export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectionProps) {
   const [expanded, setExpanded] = useState(false);
+  const [imageError, setImageError] = useState(false);
   const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    setImageError(false);
+  }, [masterplan.image.url]);
+
+  const hasValidImage = Boolean(masterplan.image.url?.trim()) && !imageError;
 
   useEffect(() => {
     if (!expanded) return;
@@ -51,14 +58,16 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setExpanded(true)}
-              className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-border-strong bg-surface px-4 text-xs font-medium uppercase tracking-[0.12em] text-ink transition-colors hover:bg-surface-muted"
-            >
-              <Expand className="h-4 w-4" aria-hidden="true" />
-              <span>Inspect Full View</span>
-            </button>
+            {hasValidImage ? (
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-border-strong bg-surface px-4 text-xs font-medium uppercase tracking-[0.12em] text-ink transition-colors hover:bg-surface-muted"
+              >
+                <Expand className="h-4 w-4" aria-hidden="true" />
+                <span>Inspect Full View</span>
+              </button>
+            ) : null}
 
             {masterplan.downloadUrl ? (
               <a
@@ -74,22 +83,35 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
         </div>
 
         <figure className="mt-10 overflow-hidden rounded-sm border border-border bg-surface-muted p-2 sm:p-4">
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            aria-label="Open full view of masterplan"
-            className="block w-full cursor-pointer overflow-hidden rounded-xs focus-visible:outline-offset-4"
-          >
-            <img
-              src={masterplan.image.url}
-              alt={masterplan.image.alt}
-              width={masterplan.image.width}
-              height={masterplan.image.height}
-              loading="lazy"
-              decoding="async"
-              className="aspect-[16/9] w-full object-cover object-center transition-transform duration-700 hover:scale-[1.015]"
-            />
-          </button>
+          {hasValidImage ? (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              aria-label="Open full view of masterplan"
+              className="block w-full cursor-pointer overflow-hidden rounded-xs focus-visible:outline-offset-4"
+            >
+              <img
+                src={masterplan.image.url}
+                alt={masterplan.image.alt}
+                width={masterplan.image.width}
+                height={masterplan.image.height}
+                loading="lazy"
+                decoding="async"
+                onError={() => setImageError(true)}
+                className="aspect-[16/9] w-full object-contain object-center transition-transform duration-700 hover:scale-[1.015]"
+              />
+            </button>
+          ) : (
+            <div className="flex aspect-[16/9] w-full flex-col items-center justify-center rounded-xs border border-dashed border-border-strong bg-canvas px-6 text-center">
+              <p className="font-display text-2xl font-medium text-ink">
+                Masterplan layout unavailable
+              </p>
+              <p className="mt-2 max-w-md text-sm text-ink-secondary">
+                The site layout image is not currently available. Please check back soon or contact
+                our advisory team for the latest plan.
+              </p>
+            </div>
+          )}
         </figure>
 
         {masterplan.notes && masterplan.notes.length > 0 ? (

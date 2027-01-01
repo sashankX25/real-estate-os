@@ -115,6 +115,15 @@ export interface ProjectHighlightsSectionData {
   readonly demoLabel?: string;
 }
 
+export interface ProjectSourceReference {
+  readonly id: string;
+  readonly field: string;
+  readonly pageNumber: number | string;
+  readonly excerpt: string;
+  readonly status: 'verified' | 'review' | 'conflict' | 'missing';
+  readonly note?: string;
+}
+
 /**
  * Core data-driven contract for an independent project microsite.
  * UI components consume this schema rather than hardcoding project copy.
@@ -126,6 +135,7 @@ export interface ProjectRecord {
   readonly subtitle: string;
   readonly summary: string;
   readonly overviewParagraphs?: readonly string[];
+  readonly developerName?: string;
   readonly category: ProjectCategory;
   readonly status: ProjectStatus;
   readonly locationLabel: string;
@@ -151,6 +161,8 @@ export interface ProjectRecord {
   readonly location?: ProjectLocationInfo;
   readonly theme?: ProjectTheme;
   readonly documents?: readonly import('./cms').ProjectDocument[];
+  /** Internal Admin-only brochure/source traceability. Stripped before public API responses. */
+  readonly sourceReferences?: readonly ProjectSourceReference[];
   readonly heroCtaLabel?: string;
   readonly secondaryCtaLabel?: string;
   readonly seo: SeoMeta;

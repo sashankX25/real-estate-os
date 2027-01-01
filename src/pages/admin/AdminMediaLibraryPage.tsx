@@ -65,11 +65,15 @@ function MediaThumb({ item }: { readonly item: CmsMediaItem }) {
 export function MediaPickerModal({
   open,
   filterKind,
+  defaultFolder,
+  acceptRasterOnly = false,
   onSelect,
   onClose,
 }: {
   readonly open: boolean;
   readonly filterKind?: 'image' | 'document';
+  readonly defaultFolder?: CmsMediaFolder;
+  readonly acceptRasterOnly?: boolean;
   readonly onSelect: (item: CmsMediaItem, persistentUrl: string | null) => void;
   readonly onClose: () => void;
 }) {
@@ -101,6 +105,7 @@ export function MediaPickerModal({
   const items = allItems.filter((item) => {
     if (filterKind === 'image' && item.kind === 'document') return false;
     if (filterKind === 'document' && item.kind !== 'document') return false;
+    if (acceptRasterOnly && item.kind !== 'image') return false;
     if (query.trim() && !item.name.toLowerCase().includes(query.toLowerCase())) return false;
     return true;
   });
@@ -117,10 +122,18 @@ export function MediaPickerModal({
       setError(checked.error);
       return;
     }
+    if (
+      acceptRasterOnly &&
+      !['image/png', 'image/jpeg', 'image/webp'].includes(checked.mimeType)
+    ) {
+      setUploading(false);
+      setError('Allowed masterplan formats: PNG, JPG/JPEG, and WebP.');
+      return;
+    }
     const res = await AdminCmsApi.uploadMediaFile(checked.blob, {
       name: file.name,
       mimeType: checked.mimeType,
-      folder: filterKind === 'document' ? 'documents' : 'projects',
+      folder: defaultFolder ?? (filterKind === 'document' ? 'documents' : 'projects'),
       width: checked.width,
       height: checked.height,
       isPrivate: filterKind === 'document',
@@ -173,7 +186,9 @@ export function MediaPickerModal({
             accept={
               filterKind === 'document'
                 ? 'application/pdf,.pdf'
-                : 'image/png,image/jpeg,image/webp,image/svg+xml'
+                : acceptRasterOnly
+                  ? 'image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp'
+                  : 'image/png,image/jpeg,image/webp,image/svg+xml'
             }
             onChange={(e) => void handleUpload(e)}
             className="hidden"

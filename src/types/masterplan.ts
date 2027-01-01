@@ -40,6 +40,8 @@ export interface MasterplanInteractiveConfig {
   readonly imageAlt: string;
   readonly imageWidth: number;
   readonly imageHeight: number;
+  readonly imageMediaId?: EntityId;
+  readonly imageFileName?: string;
   readonly downloadUrl?: string;
   readonly downloadFileName?: string;
   readonly downloadLabel?: string;
