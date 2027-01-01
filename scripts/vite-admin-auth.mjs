@@ -20,6 +20,7 @@ function matchFunctionRoute(urlPath) {
   if (urlPath === '/api/admin/import-draft') return { file: 'admin-import-draft.mjs', params: {} };
 
   if (urlPath === '/api/public/site') return { file: 'public-site.mjs', params: {} };
+  if (urlPath === '/sitemap.xml') return { file: 'public-sitemap.mjs', params: {} };
   if (urlPath === '/api/public/enquiries') return { file: 'public-enquiries.mjs', params: {} };
   if (urlPath === '/api/public/documents/download') {
     return { file: 'public-document-download.mjs', params: {} };

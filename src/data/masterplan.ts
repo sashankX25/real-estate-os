@@ -82,6 +82,77 @@ export const MARKER_STATUS_META: Record<
 
 export const MARKER_CATEGORIES = Object.keys(MARKER_CATEGORY_META) as readonly MarkerCategory[];
 
+const CUSTOM_CATEGORY_PALETTE: readonly string[] = [
+  '#2E5A4C', // deep botanical sage
+  '#6E4E2E', // warm umber bronze
+  '#4A5D6E', // slate blue-grey
+  '#6B4440', // muted terracotta
+  '#4E5D3D', // olive moss
+  '#5A4B5C', // plum stone
+];
+
+export function normalizeCategorySlug(label: string): string {
+  return label
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function hashString(input: string): number {
+  let h = 0;
+  for (let i = 0; i < input.length; i++) {
+    h = (h * 31 + input.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h);
+}
+
+/**
+ * Returns a stable category key for filters/legends/counts:
+ * - Predefined key (e.g. 'clubhouse') when no custom label is set.
+ * - 'custom:<slug>' when a customCategoryLabel is present.
+ */
+export function getMarkerCategoryKey(
+  marker: Pick<MasterplanMarker, 'category' | 'customCategoryLabel'>,
+): string {
+  const custom = marker.customCategoryLabel?.trim();
+  if (custom) {
+    const slug = normalizeCategorySlug(custom);
+    if (slug) return `custom:${slug}`;
+  }
+  return marker.category;
+}
+
+export function getMarkerCategoryMeta(
+  categoryKey: string,
+  customLabel?: string,
+): MarkerCategoryStyle {
+  if (categoryKey in MARKER_CATEGORY_META) {
+    return MARKER_CATEGORY_META[categoryKey as MarkerCategory];
+  }
+  const cleanLabel =
+    customLabel?.trim() ||
+    categoryKey
+      .replace(/^custom:/, '')
+      .replace(/-/g, ' ')
+      .replace(/\b\w/g, (ch) => ch.toUpperCase()) ||
+    'Custom';
+  const color = CUSTOM_CATEGORY_PALETTE[hashString(cleanLabel.toLowerCase()) % CUSTOM_CATEGORY_PALETTE.length];
+  return {
+    label: cleanLabel,
+    shortCode: cleanLabel.charAt(0).toUpperCase() || 'M',
+    color,
+    bgColor: '#EFECE5',
+    ringColor: '#FAF8F4',
+  };
+}
+
+export function getMarkerCategoryStyle(
+  marker: Pick<MasterplanMarker, 'category' | 'customCategoryLabel'>,
+): MarkerCategoryStyle {
+  return getMarkerCategoryMeta(getMarkerCategoryKey(marker), marker.customCategoryLabel);
+}
+
 /**
  * DEMO MARKERS — Fictional illustrative markers normalized (0..1) to masterplan_render_demo.webp.
  * Positions remain accurate across desktop, tablet, mobile, and zoom states.

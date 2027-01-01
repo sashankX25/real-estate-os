@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Download, Minus, Plus, RotateCcw } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
-import { MARKER_CATEGORIES, MARKER_CATEGORY_META } from '@/data/masterplan';
-import type { MarkerCategory, MasterplanInteractiveConfig } from '@/types';
+import { getMarkerCategoryKey, getMarkerCategoryMeta } from '@/data/masterplan';
+import type { MasterplanInteractiveConfig } from '@/types';
 import { MasterplanCanvas } from './MasterplanCanvas';
 import { MasterplanDetailPanel } from './MasterplanDetailPanel';
 
@@ -17,30 +17,41 @@ const MIN_ZOOM = 1;
 const MAX_ZOOM = 3.5;
 
 export function MasterplanViewer({ config, embedded = false }: MasterplanViewerProps) {
-  const [selectedCategory, setSelectedCategory] = useState<'all' | MarkerCategory>('all');
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string | null>(
     config.markers[0]?.id ?? null,
   );
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  const categoryCounts = useMemo(() => {
-    const counts = new Map<MarkerCategory, number>();
-    MARKER_CATEGORIES.forEach((cat) => counts.set(cat, 0));
-    config.markers.forEach((m) => counts.set(m.category, (counts.get(m.category) ?? 0) + 1));
-    return counts;
+  // Build dynamic category entries including both predefined and custom categories.
+  const categoryEntries = useMemo(() => {
+    const map = new Map<string, { key: string; label: string; color: string; shortCode: string; count: number }>();
+    for (const marker of config.markers) {
+      const key = getMarkerCategoryKey(marker);
+      const existing = map.get(key);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        const meta = getMarkerCategoryMeta(key, marker.customCategoryLabel);
+        map.set(key, {
+          key,
+          label: meta.label,
+          color: meta.color,
+          shortCode: meta.shortCode,
+          count: 1,
+        });
+      }
+    }
+    return Array.from(map.values());
   }, [config.markers]);
-
-  const presentCategories = useMemo(
-    () => MARKER_CATEGORIES.filter((cat) => (categoryCounts.get(cat) ?? 0) > 0),
-    [categoryCounts],
-  );
 
   const visibleMarkers = useMemo(
     () =>
       selectedCategory === 'all'
         ? config.markers
-        : config.markers.filter((m) => m.category === selectedCategory),
+        : config.markers.filter((m) => getMarkerCategoryKey(m) === selectedCategory),
     [config.markers, selectedCategory],
   );
 
@@ -49,12 +60,32 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
     [visibleMarkers, selectedId],
   );
 
-  const handleCategoryChange = (next: 'all' | MarkerCategory) => {
+  const hoveredMarker = useMemo(
+    () => (hoveredId ? visibleMarkers.find((m) => m.id === hoveredId) ?? null : null),
+    [visibleMarkers, hoveredId],
+  );
+
+  const activePopoverMarker = hoveredMarker ?? selectedMarker;
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setHoveredId(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const handleCategoryChange = (next: string) => {
     setSelectedCategory(next);
+    setHoveredId(null);
     if (next !== 'all') {
-      const stillVisible = config.markers.some((m) => m.id === selectedId && m.category === next);
+      const stillVisible = config.markers.some(
+        (m) => m.id === selectedId && getMarkerCategoryKey(m) === next,
+      );
       if (!stillVisible) {
-        const firstInCat = config.markers.find((m) => m.category === next);
+        const firstInCat = config.markers.find((m) => getMarkerCategoryKey(m) === next);
         setSelectedId(firstInCat?.id ?? null);
       }
     }
@@ -142,7 +173,7 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
         </div>
       </div>
 
-      {/* Category filter bar */}
+      {/* Category filter bar (supports predefined + custom categories) */}
       <div
         role="tablist"
         aria-label="Filter masterplan markers by category"
@@ -162,16 +193,15 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
           All ({config.markers.length})
         </button>
 
-        {presentCategories.map((cat) => {
-          const meta = MARKER_CATEGORY_META[cat];
-          const active = selectedCategory === cat;
+        {categoryEntries.map((cat) => {
+          const active = selectedCategory === cat.key;
           return (
             <button
-              key={cat}
+              key={cat.key}
               type="button"
               role="tab"
               aria-selected={active}
-              onClick={() => handleCategoryChange(cat)}
+              onClick={() => handleCategoryChange(cat.key)}
               className={`inline-flex cursor-pointer items-center gap-2 rounded-sm border px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
                   ? 'border-brand bg-brand text-ink-inverse'
@@ -181,10 +211,10 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
               <span
                 aria-hidden="true"
                 className="h-2.5 w-2.5 rounded-full border border-white/60"
-                style={{ backgroundColor: meta.color }}
+                style={{ backgroundColor: cat.color }}
               />
               <span>
-                {meta.label} ({categoryCounts.get(cat) ?? 0})
+                {cat.label} ({cat.count})
               </span>
             </button>
           );
@@ -201,13 +231,23 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
             imageHeight={config.imageHeight}
             markers={visibleMarkers}
             selectedId={selectedId}
+            hoveredId={hoveredId}
+            popoverMarker={activePopoverMarker}
             zoom={zoom}
             pan={pan}
             minZoom={MIN_ZOOM}
             maxZoom={MAX_ZOOM}
             onZoomChange={setZoom}
             onPanChange={setPan}
-            onSelectMarker={setSelectedId}
+            onSelectMarker={(id) => {
+              setSelectedId(id);
+              setHoveredId(null);
+            }}
+            onHoverMarker={setHoveredId}
+            onClosePopover={() => {
+              setHoveredId(null);
+              setSelectedId(null);
+            }}
           />
 
           {/* Compact category legend */}
@@ -215,29 +255,33 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
             <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-ink">
               Legend
             </span>
-            {presentCategories.map((cat) => {
-              const meta = MARKER_CATEGORY_META[cat];
-              return (
-                <span key={cat} className="inline-flex items-center gap-1.5">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex h-4 w-4 items-center justify-center rounded-full font-mono text-[9px] font-semibold text-ink-inverse"
-                    style={{ backgroundColor: meta.color }}
-                  >
-                    {meta.shortCode}
-                  </span>
-                  <span>{meta.label}</span>
+            {categoryEntries.map((cat) => (
+              <span key={cat.key} className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full font-mono text-[9px] font-semibold text-ink-inverse"
+                  style={{ backgroundColor: cat.color }}
+                >
+                  {cat.shortCode}
                 </span>
-              );
-            })}
+                <span>{cat.label}</span>
+              </span>
+            ))}
           </div>
         </div>
 
         <div className="lg:col-span-4">
           <MasterplanDetailPanel
-            marker={selectedMarker}
+            marker={activePopoverMarker}
             totalMarkers={visibleMarkers.length}
-            onClose={selectedMarker ? () => setSelectedId(null) : undefined}
+            onClose={
+              activePopoverMarker
+                ? () => {
+                    setHoveredId(null);
+                    setSelectedId(null);
+                  }
+                : undefined
+            }
           />
         </div>
       </div>

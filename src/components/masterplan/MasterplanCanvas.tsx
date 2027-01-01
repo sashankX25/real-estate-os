@@ -6,9 +6,9 @@ import {
   type KeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { ImagePlus, RefreshCw, Upload } from 'lucide-react';
+import { ImagePlus, RefreshCw, Upload, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
-import { MARKER_CATEGORY_META } from '@/data/masterplan';
+import { getMarkerCategoryStyle } from '@/data/masterplan';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import type { MasterplanMarker } from '@/types';
 
@@ -19,6 +19,8 @@ export interface MasterplanCanvasProps {
   readonly imageHeight: number;
   readonly markers: readonly MasterplanMarker[];
   readonly selectedId: string | null;
+  readonly hoveredId?: string | null;
+  readonly popoverMarker?: MasterplanMarker | null;
   readonly zoom: number;
   readonly pan: { readonly x: number; readonly y: number };
   readonly minZoom?: number;
@@ -26,6 +28,8 @@ export interface MasterplanCanvasProps {
   readonly onZoomChange: (nextZoom: number) => void;
   readonly onPanChange: (nextPan: { x: number; y: number }) => void;
   readonly onSelectMarker: (id: string | null) => void;
+  readonly onHoverMarker?: (id: string | null) => void;
+  readonly onClosePopover?: () => void;
   readonly editable?: boolean;
   readonly addMode?: boolean;
   readonly onAddAt?: (coords: { x: number; y: number }) => void;
@@ -49,6 +53,8 @@ export function MasterplanCanvas({
   imageHeight,
   markers,
   selectedId,
+  hoveredId = null,
+  popoverMarker = null,
   zoom,
   pan,
   minZoom = 1,
@@ -56,6 +62,8 @@ export function MasterplanCanvas({
   onZoomChange,
   onPanChange,
   onSelectMarker,
+  onHoverMarker,
+  onClosePopover,
   editable = false,
   addMode = false,
   onAddAt,
@@ -70,6 +78,7 @@ export function MasterplanCanvas({
   const [isPanning, setIsPanning] = useState(false);
   const [draggingMarkerId, setDraggingMarkerId] = useState<string | null>(null);
   const [imageError, setImageError] = useState(false);
+  const [popoverImgError, setPopoverImgError] = useState(false);
   const [imageRetryKey, setImageRetryKey] = useState(0);
   const dragOriginRef = useRef<{
     clientX: number;
@@ -82,6 +91,10 @@ export function MasterplanCanvas({
   useEffect(() => {
     setImageError(false);
   }, [imageUrl]);
+
+  useEffect(() => {
+    setPopoverImgError(false);
+  }, [popoverMarker?.id, popoverMarker?.imageUrl]);
 
   const hasImageUrl = Boolean(imageUrl && imageUrl.trim());
   const showEmptyState = !hasImageUrl;
@@ -321,8 +334,8 @@ export function MasterplanCanvas({
           aria-label="Masterplan SVG markers"
         >
           {markers.map((marker) => {
-            const meta = MARKER_CATEGORY_META[marker.category];
-            const isSelected = marker.id === selectedId;
+            const meta = getMarkerCategoryStyle(marker);
+            const isSelected = marker.id === selectedId || marker.id === hoveredId;
             const cx = marker.x * imageWidth;
             const cy = marker.y * imageHeight;
             const radius = isSelected ? 22 : 17;
@@ -333,8 +346,13 @@ export function MasterplanCanvas({
                 transform={`translate(${cx}, ${cy}) scale(${pinScale})`}
                 role="button"
                 tabIndex={0}
+                data-masterplan-pin={marker.code}
                 aria-label={`${marker.code}: ${marker.title} (${meta.label}, ${marker.status})`}
-                aria-pressed={isSelected}
+                aria-pressed={marker.id === selectedId}
+                onPointerEnter={() => onHoverMarker?.(marker.id)}
+                onPointerLeave={() => onHoverMarker?.(null)}
+                onFocus={() => onHoverMarker?.(marker.id)}
+                onBlur={() => onHoverMarker?.(null)}
                 onPointerDown={(event) => handleMarkerPointerDown(event, marker)}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -351,7 +369,7 @@ export function MasterplanCanvas({
                   editable ? 'cursor-move' : 'cursor-pointer'
                 } focus:outline-none`}
               >
-                {/* Soft halo ring for selected marker */}
+                {/* Soft halo ring for selected/hovered marker */}
                 {isSelected ? (
                   <circle
                     r={radius + 11}
@@ -391,6 +409,70 @@ export function MasterplanCanvas({
           })}
         </svg>
       </div>
+
+      {/* Floating public marker popover card — smart corner placement avoids clipping */}
+      {!editable && popoverMarker ? (() => {
+        const meta = getMarkerCategoryStyle(popoverMarker);
+        const horizontalClass = popoverMarker.x > 0.5 ? 'left-3' : 'right-3';
+        const verticalClass = popoverMarker.y > 0.55 ? 'top-3' : 'bottom-3';
+        const showImg = Boolean(popoverMarker.imageUrl && !popoverImgError);
+
+        return (
+          <div
+            key={popoverMarker.id}
+            role="dialog"
+            aria-label={`${popoverMarker.title} details`}
+            data-masterplan-popover
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
+            className={`absolute ${horizontalClass} ${verticalClass} z-20 hidden w-[264px] overflow-hidden rounded-sm border border-[#7B5822]/45 bg-[#FAF8F4]/98 text-ink shadow-[0_18px_40px_-14px_rgba(15,27,22,0.55)] backdrop-blur-sm sm:block`}
+          >
+            {showImg ? (
+              <div className="relative aspect-[16/9] w-full overflow-hidden bg-surface-muted">
+                <img
+                  src={popoverMarker.imageUrl}
+                  alt={popoverMarker.imageAlt || popoverMarker.title}
+                  onError={() => setPopoverImgError(true)}
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ) : null}
+            <div className="p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <span
+                  className="inline-flex items-center rounded-xs px-2 py-0.5 font-mono text-[9.5px] font-semibold uppercase tracking-[0.1em] text-ink-inverse"
+                  style={{ backgroundColor: meta.color }}
+                >
+                  {popoverMarker.code} · {meta.label}
+                </span>
+                {onClosePopover ? (
+                  <button
+                    type="button"
+                    onClick={onClosePopover}
+                    aria-label="Dismiss marker card"
+                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-xs text-ink-muted hover:bg-surface-muted hover:text-ink"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
+              <p className="mt-2 font-display text-lg font-medium leading-snug text-ink">
+                {popoverMarker.title}
+              </p>
+              {popoverMarker.description ? (
+                <p className="mt-1 text-xs leading-relaxed text-ink-secondary line-clamp-3">
+                  {popoverMarker.description}
+                </p>
+              ) : null}
+              {popoverMarker.areaLabel || popoverMarker.phaseLabel ? (
+                <p className="mt-2 border-t border-border pt-1.5 font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink-muted">
+                  {[popoverMarker.areaLabel, popoverMarker.phaseLabel].filter(Boolean).join(' · ')}
+                </p>
+              ) : null}
+            </div>
+          </div>
+        );
+      })() : null}
 
       {editable && addMode ? (
         <div className="pointer-events-none absolute left-3 top-3 rounded-sm bg-brand px-3 py-1.5 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-inverse shadow-sm">

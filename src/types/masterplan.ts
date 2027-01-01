@@ -21,6 +21,8 @@ export interface MasterplanMarker {
   readonly code: string;
   readonly title: string;
   readonly category: MarkerCategory;
+  /** Optional custom category label (normalized for filters, legends, and popovers). */
+  readonly customCategoryLabel?: string;
   readonly description: string;
   readonly status: MarkerStatus;
   readonly x: number;
@@ -29,6 +31,8 @@ export interface MasterplanMarker {
   readonly phaseLabel?: string;
   readonly imageUrl?: string;
   readonly imageAlt?: string;
+  readonly imageMediaId?: EntityId;
+  readonly imageFileName?: string;
 }
 
 export interface MasterplanInteractiveConfig {

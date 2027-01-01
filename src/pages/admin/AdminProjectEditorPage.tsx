@@ -86,6 +86,7 @@ export function AdminProjectEditorPage() {
     | { kind: 'hero' }
     | { kind: 'gallery-new' }
     | { kind: 'masterplan' }
+    | { kind: 'masterplan-marker'; markerId: string }
     | { kind: 'doc-file'; docId: string }
   >(null);
 
@@ -1248,6 +1249,9 @@ export function AdminProjectEditorPage() {
               initialConfig={project.masterplanInteractive}
               persistenceMode="server"
               onPickExistingMedia={() => setPickerTarget({ kind: 'masterplan' })}
+              onPickMarkerMedia={(markerId) =>
+                setPickerTarget({ kind: 'masterplan-marker', markerId })
+              }
               onConfigChange={(nextConfig) =>
                 setProject((p) => (p ? { ...p, masterplanInteractive: nextConfig } : p))
               }
@@ -1507,8 +1511,14 @@ export function AdminProjectEditorPage() {
       <MediaPickerModal
         open={Boolean(pickerTarget)}
         filterKind={pickerTarget?.kind === 'doc-file' ? 'document' : 'image'}
-        defaultFolder={pickerTarget?.kind === 'masterplan' ? 'masterplans' : undefined}
-        acceptRasterOnly={pickerTarget?.kind === 'masterplan'}
+        defaultFolder={
+          pickerTarget?.kind === 'masterplan' || pickerTarget?.kind === 'masterplan-marker'
+            ? 'masterplans'
+            : undefined
+        }
+        acceptRasterOnly={
+          pickerTarget?.kind === 'masterplan' || pickerTarget?.kind === 'masterplan-marker'
+        }
         onClose={() => setPickerTarget(null)}
         onSelect={(item, url) => {
           if (!pickerTarget) return;
@@ -1562,6 +1572,32 @@ export function AdminProjectEditorPage() {
               text: `Selected "${item.name}" as masterplan artwork. Existing ${
                 project.masterplanInteractive?.markers.length ?? 0
               } marker(s) preserved. Click "Save Draft" to persist.`,
+            });
+          } else if (pickerTarget.kind === 'masterplan-marker' && url) {
+            setProject((p) =>
+              p?.masterplanInteractive
+                ? {
+                    ...p,
+                    masterplanInteractive: {
+                      ...p.masterplanInteractive,
+                      markers: p.masterplanInteractive.markers.map((m) =>
+                        m.id === pickerTarget.markerId
+                          ? {
+                              ...m,
+                              imageUrl: url,
+                              imageAlt: item.alt || m.title,
+                              imageMediaId: item.id,
+                              imageFileName: item.name,
+                            }
+                          : m,
+                      ),
+                    },
+                  }
+                : p,
+            );
+            setFeedback({
+              kind: 'success',
+              text: `Attached "${item.name}" to the selected masterplan marker. Click "Save Draft" to persist.`,
             });
           } else if (pickerTarget.kind === 'doc-file') {
             setProject({

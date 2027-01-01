@@ -8,6 +8,7 @@ export function NotFoundPage() {
   useDocumentMeta({
     title: `Page Not Found — ${siteMeta.name}`,
     description: 'The requested page could not be found.',
+    robots: 'noindex, nofollow',
   });
 
   return (

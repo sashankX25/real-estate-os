@@ -18,36 +18,29 @@ export interface AmenitiesCarouselProps {
   readonly isDemoData?: boolean;
 }
 
-const STRIP_HEIGHT = 56;
-const STRIP_GAP = 10;
-const STRIP_PITCH = STRIP_HEIGHT + STRIP_GAP;
-const DESKTOP_VISIBLE_STRIPS = 8;
-const DWELL_MS = 1900;
-const GLIDE_MS = 820;
-const MANUAL_EASE_MS = 560;
-
-function easeInOutCubic(t: number): number {
-  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-}
+const INACTIVE_H = 52;
+const ACTIVE_H = 184;
+const STRIP_GAP = 8;
+const INACTIVE_PITCH = INACTIVE_H + STRIP_GAP; // 60px
+const DESKTOP_VISIBLE_INACTIVE = 7;
+const MOBILE_VISIBLE_INACTIVE = 4;
+const DWELL_MS = 2800;
+const SCROLL_EASE_MS = 560;
+const HOVER_DEBOUNCE_MS = 110;
 
 function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
 /**
- * Normalizes any pixel offset into [0, loopHeight).
- */
-function wrapOffset(value: number, loopHeight: number): number {
-  if (loopHeight <= 0) return 0;
-  return ((value % loopHeight) + loopHeight) % loopHeight;
-}
-
-/**
- * Exact reference Amenities layout:
- * - Static editorial copy on the left (zero Prev/Next, Pause/Play, Focus Mode, counter, or changing details panel).
- * - Single vertical column of full-width compact horizontal image strips on the right.
- * - Single authoritative requestAnimationFrame loop handles smooth continuous dwell-and-glide auto-scrolling
- *   with seamless modulo looping (never pauses on hover, never calls scrollIntoView, stops work off-screen).
+ * Exact reference Amenities layout with TRUE in-place vertical card expansion:
+ * - Left column: static editorial content (eyebrow, serif headline, italic supporting line, description, Book a Visit CTA).
+ *   No Prev/Next, Pause/Play, Focus Mode, counter panel, or separate changing active-item viewer.
+ * - Right column: single vertical stack of full-width horizontal image strips.
+ *   Inactive strips remain compact (52px); the active strip smoothly expands in place (184px)
+ *   revealing a larger image framing and short description while neighbouring strips smoothly reposition.
+ * - Single authoritative requestAnimationFrame loop synchronises auto-advance + smooth viewport scrolling
+ *   inside a constant-height window (zero page-height jumps, never pauses on hover, zero scrollIntoView calls).
  */
 export function AmenitiesCarousel({
   amenities,
@@ -63,27 +56,53 @@ export function AmenitiesCarousel({
   }, [amenities]);
 
   const count = orderedSlides.length;
-  const shouldLoop = count > DESKTOP_VISIBLE_STRIPS;
-  const loopHeight = count * STRIP_PITCH;
 
+  // Single authoritative active index (autoplay + manual click share this state).
   const [activeIndex, setActiveIndex] = useState(0);
+  // Subtle debounced hover preview never alters activeIndex or pauses autoplay.
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   const sectionRef = useRef<HTMLElement>(null);
   const editorialRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const trackRef = useRef<HTMLDivElement>(null);
 
-  // Single authoritative animation controller state (refs prevent React re-render timer churn).
   const activeIndexRef = useRef(0);
   const isInViewportRef = useRef(false);
   const isPageHiddenRef = useRef(typeof document !== 'undefined' && document.hidden);
   const reducedMotionRef = useRef(reducedMotion);
-  const offsetRef = useRef(0);
-  const modeRef = useRef<'dwell' | 'glide' | 'manual'>('dwell');
-  const modeElapsedRef = useRef(0);
-  const animFromRef = useRef(0);
-  const animToRef = useRef(0);
+  const dwellElapsedRef = useRef(0);
+  const scrollOffsetRef = useRef(0);
+  const scrollFromRef = useRef(0);
+  const scrollToRef = useRef(0);
+  const scrollAnimElapsedRef = useRef(SCROLL_EASE_MS);
   const hasEnteredRef = useRef(false);
+  const hoverTimerRef = useRef<number | null>(null);
+  const allowHoverPreviewRef = useRef(true);
+  const viewportHeightRef = useRef<number>(
+    ACTIVE_H + DESKTOP_VISIBLE_INACTIVE * INACTIVE_H + DESKTOP_VISIBLE_INACTIVE * STRIP_GAP,
+  );
+
+  // Constant viewport height eliminates layout jumps regardless of which strip is expanded.
+  const desktopContainerH = useMemo(() => {
+    if (count === 0) return 0;
+    const inactiveVisible = Math.min(Math.max(0, count - 1), DESKTOP_VISIBLE_INACTIVE);
+    return ACTIVE_H + inactiveVisible * INACTIVE_H + inactiveVisible * STRIP_GAP;
+  }, [count]);
+
+  const mobileContainerH = useMemo(() => {
+    if (count === 0) return 0;
+    const inactiveVisible = Math.min(Math.max(0, count - 1), MOBILE_VISIBLE_INACTIVE);
+    return ACTIVE_H + inactiveVisible * INACTIVE_H + inactiveVisible * STRIP_GAP;
+  }, [count]);
+
+  // Total track height is ALWAYS identical because exactly 1 card is ACTIVE_H and (count - 1) are INACTIVE_H.
+  const totalTrackH = useMemo(() => {
+    if (count === 0) return 0;
+    return ACTIVE_H + (count - 1) * INACTIVE_H + (count - 1) * STRIP_GAP;
+  }, [count]);
+
+  const visualActiveIndex = hoveredIndex !== null ? hoveredIndex : activeIndex;
 
   useEffect(() => {
     reducedMotionRef.current = reducedMotion;
@@ -99,43 +118,62 @@ export function AmenitiesCarousel({
     }
   }, [activeIndex, count]);
 
-  const applyTrackTransform = useCallback(
-    (rawOffset: number) => {
-      const el = trackRef.current;
-      if (!el || !shouldLoop || loopHeight <= 0) return;
-      const y = wrapOffset(rawOffset, loopHeight);
-      el.style.transform = `translate3d(0, ${-y.toFixed(2)}px, 0)`;
+  const computeDesiredScroll = useCallback(
+    (idx: number) => {
+      const vpH = viewportRef.current?.clientHeight || viewportHeightRef.current || desktopContainerH;
+      const maxScroll = Math.max(0, totalTrackH - vpH);
+      if (maxScroll <= 0) return 0;
+
+      // Keep the expanded active card comfortably anchored near the top with 1 preceding compact strip visible when possible.
+      const cardTop = idx * INACTIVE_PITCH;
+      const contextAbove = idx > 0 ? INACTIVE_PITCH * 0.65 : 0;
+      return Math.min(maxScroll, Math.max(0, cardTop - contextAbove));
     },
-    [shouldLoop, loopHeight],
+    [totalTrackH, desktopContainerH],
   );
 
-  // Select any card manually: sync scroll smoothly & continue auto-progression after normal dwell.
+  const easeScrollToIndex = useCallback(
+    (idx: number) => {
+      if (reducedMotionRef.current) return;
+      const target = computeDesiredScroll(idx);
+      scrollFromRef.current = scrollOffsetRef.current;
+      scrollToRef.current = target;
+      scrollAnimElapsedRef.current = 0;
+    },
+    [computeDesiredScroll],
+  );
+
   const selectStrip = useCallback(
     (index: number) => {
       if (count === 0) return;
-      const targetIdx = ((index % count) + count) % count;
-      activeIndexRef.current = targetIdx;
-      setActiveIndex(targetIdx);
-
-      if (!shouldLoop || reducedMotionRef.current) return;
-
-      const currentWrapped = wrapOffset(offsetRef.current, loopHeight);
-      const targetOffset = targetIdx * STRIP_PITCH;
-
-      // Shortest signed path around the seamless loop so clicks never jump abruptly.
-      let delta = targetOffset - currentWrapped;
-      if (delta > loopHeight / 2) delta -= loopHeight;
-      if (delta < -loopHeight / 2) delta += loopHeight;
-
-      animFromRef.current = currentWrapped;
-      animToRef.current = currentWrapped + delta;
-      modeRef.current = Math.abs(delta) < 1 ? 'dwell' : 'manual';
-      modeElapsedRef.current = 0;
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
+        hoverTimerRef.current = null;
+      }
+      const nextIdx = ((index % count) + count) % count;
+      activeIndexRef.current = nextIdx;
+      allowHoverPreviewRef.current = false;
+      setActiveIndex(nextIdx);
+      setHoveredIndex(null);
+      dwellElapsedRef.current = 0;
+      easeScrollToIndex(nextIdx);
     },
-    [count, shouldLoop, loopHeight],
+    [count, easeScrollToIndex],
   );
 
-  // Viewport visibility + one-shot subtle editorial entrance.
+  // Measure actual responsive viewport height (desktop vs mobile).
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const sync = () => {
+      viewportHeightRef.current = vp.clientHeight || desktopContainerH;
+    };
+    sync();
+    window.addEventListener('resize', sync);
+    return () => window.removeEventListener('resize', sync);
+  }, [desktopContainerH]);
+
+  // Viewport visibility + one-shot subtle entrance.
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || typeof IntersectionObserver === 'undefined') {
@@ -158,8 +196,8 @@ export function AmenitiesCarousel({
               {
                 opacity: 1,
                 y: 0,
-                duration: 0.72,
-                stagger: 0.09,
+                duration: 0.7,
+                stagger: 0.08,
                 ease: 'power3.out',
                 clearProps: 'transform,opacity',
               },
@@ -167,14 +205,14 @@ export function AmenitiesCarousel({
           }
         }
       },
-      { threshold: 0.12 },
+      { threshold: 0.14 },
     );
 
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  // Tab visibility tracking.
+  // Tab visibility observer.
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const onVisibility = () => {
@@ -184,13 +222,20 @@ export function AmenitiesCarousel({
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, []);
 
-  // Single authoritative rAF controller — never recreated on activeIndex changes, never pauses on hover.
+  useEffect(() => {
+    return () => {
+      if (hoverTimerRef.current !== null) {
+        window.clearTimeout(hoverTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Single authoritative rAF loop: never recreated on activeIndex changes, never pauses on hover.
   useEffect(() => {
     if (count <= 1) return;
 
     let rafId = 0;
     let lastTs = performance.now();
-    applyTrackTransform(offsetRef.current);
 
     const tick = (now: number) => {
       const dt = Math.min(80, Math.max(0, now - lastTs));
@@ -200,54 +245,23 @@ export function AmenitiesCarousel({
         isInViewportRef.current && !isPageHiddenRef.current && !reducedMotionRef.current;
 
       if (active) {
-        modeElapsedRef.current += dt;
+        // 1. Advance dwell timer and loop seamlessly from last item back to 0.
+        dwellElapsedRef.current += dt;
+        if (dwellElapsedRef.current >= DWELL_MS) {
+          dwellElapsedRef.current = 0;
+          const nextIdx = (activeIndexRef.current + 1) % count;
+          activeIndexRef.current = nextIdx;
+          setActiveIndex(nextIdx);
+          easeScrollToIndex(nextIdx);
+        }
 
-        if (!shouldLoop) {
-          // Few items fit cleanly without scrolling — keep subtle active highlight advancing.
-          if (modeElapsedRef.current >= DWELL_MS + GLIDE_MS) {
-            modeElapsedRef.current = 0;
-            const nextIdx = (activeIndexRef.current + 1) % count;
-            activeIndexRef.current = nextIdx;
-            setActiveIndex(nextIdx);
-          }
-        } else if (modeRef.current === 'dwell') {
-          if (modeElapsedRef.current >= DWELL_MS) {
-            modeRef.current = 'glide';
-            modeElapsedRef.current = 0;
-            const base = wrapOffset(offsetRef.current, loopHeight);
-            animFromRef.current = base;
-            animToRef.current = base + STRIP_PITCH;
-          }
-        } else if (modeRef.current === 'glide') {
-          const t = Math.min(1, modeElapsedRef.current / GLIDE_MS);
-          const nextY = animFromRef.current + (animToRef.current - animFromRef.current) * easeInOutCubic(t);
-          offsetRef.current = wrapOffset(nextY, loopHeight);
-          applyTrackTransform(offsetRef.current);
-
-          if (t >= 1) {
-            const snappedIdx = Math.round(offsetRef.current / STRIP_PITCH) % count;
-            offsetRef.current = snappedIdx * STRIP_PITCH;
-            applyTrackTransform(offsetRef.current);
-            if (snappedIdx !== activeIndexRef.current) {
-              activeIndexRef.current = snappedIdx;
-              setActiveIndex(snappedIdx);
-            }
-            modeRef.current = 'dwell';
-            modeElapsedRef.current = 0;
-          }
-        } else if (modeRef.current === 'manual') {
-          const t = Math.min(1, modeElapsedRef.current / MANUAL_EASE_MS);
-          const nextY = animFromRef.current + (animToRef.current - animFromRef.current) * easeOutCubic(t);
-          offsetRef.current = wrapOffset(nextY, loopHeight);
-          applyTrackTransform(offsetRef.current);
-
-          if (t >= 1) {
-            const settledIdx = activeIndexRef.current;
-            offsetRef.current = settledIdx * STRIP_PITCH;
-            applyTrackTransform(offsetRef.current);
-            modeRef.current = 'dwell';
-            modeElapsedRef.current = 0;
-          }
+        // 2. Smoothly glide vertical track translate3d to keep expanded card visible.
+        if (scrollAnimElapsedRef.current < SCROLL_EASE_MS && trackRef.current) {
+          scrollAnimElapsedRef.current = Math.min(SCROLL_EASE_MS, scrollAnimElapsedRef.current + dt);
+          const t = easeOutCubic(scrollAnimElapsedRef.current / SCROLL_EASE_MS);
+          const y = scrollFromRef.current + (scrollToRef.current - scrollFromRef.current) * t;
+          scrollOffsetRef.current = y;
+          trackRef.current.style.transform = `translate3d(0, ${-y.toFixed(2)}px, 0)`;
         }
       }
 
@@ -256,7 +270,7 @@ export function AmenitiesCarousel({
 
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
-  }, [count, shouldLoop, loopHeight, applyTrackTransform]);
+  }, [count, easeScrollToIndex]);
 
   if (count === 0) return null;
 
@@ -268,9 +282,6 @@ export function AmenitiesCarousel({
     'Every shared pavilion and landscaped terrace is calibrated for daily ease — balancing warm natural stone, generous volume, and effortless indoor-outdoor flow.';
   const ctaLabel = sectionCopy?.ctaLabel || 'Book a Visit';
   const ctaHref = sectionCopy?.ctaHref || '#enquire';
-
-  const visibleDesktopHeight = Math.min(count, DESKTOP_VISIBLE_STRIPS) * STRIP_PITCH - STRIP_GAP;
-  const visibleMobileHeight = Math.min(count, 6) * STRIP_PITCH - STRIP_GAP;
 
   const handleListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'ArrowDown') {
@@ -288,81 +299,30 @@ export function AmenitiesCarousel({
     }
   };
 
-  const renderStrip = (slide: ProjectAmenity, idx: number, isClone: boolean) => {
-    const isActive = idx === activeIndex;
-    const key = isClone ? `clone-${slide.id}` : `primary-${slide.id}`;
-
-    return (
-      <button
-        key={key}
-        type="button"
-        role={isClone ? undefined : 'option'}
-        aria-selected={isClone ? undefined : isActive}
-        aria-hidden={isClone ? true : undefined}
-        tabIndex={isClone ? -1 : 0}
-        onClick={() => selectStrip(idx)}
-        style={{ height: `${STRIP_HEIGHT}px` }}
-        data-amenity-strip={isClone ? 'clone' : 'primary'}
-        data-amenity-index={idx}
-        className={`group relative flex w-full shrink-0 cursor-pointer items-center justify-between gap-4 overflow-hidden rounded-[3px] border px-5 text-left transition-[border-color,box-shadow] duration-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B5822] ${
-          isActive
-            ? 'border-[#7B5822]/80 shadow-[0_6px_18px_-10px_rgba(20,35,29,0.45)]'
-            : 'border-[#D8D0C0]/85 hover:border-[#7B5822]/55'
-        }`}
-      >
-        {slide.media?.url ? (
-          <img
-            src={slide.media.url}
-            alt=""
-            aria-hidden="true"
-            loading={idx < DESKTOP_VISIBLE_STRIPS ? 'eager' : 'lazy'}
-            decoding="async"
-            style={{ objectPosition: slide.focalPoint || '50% 50%' }}
-            className={`pointer-events-none absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out ${
-              isActive ? 'scale-[1.03]' : 'group-hover:scale-[1.04]'
-            }`}
-          />
-        ) : (
-          <div className="pointer-events-none absolute inset-0 bg-[#2C3A33]" aria-hidden="true" />
-        )}
-
-        {/* Scrim for crisp text contrast */}
-        <div
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-0 transition-opacity duration-300 ${
-            isActive
-              ? 'bg-gradient-to-r from-[#12201A]/88 via-[#12201A]/62 to-[#12201A]/52'
-              : 'bg-gradient-to-r from-[#16251F]/80 via-[#16251F]/54 to-[#16251F]/44 group-hover:from-[#12201A]/84'
-          }`}
-        />
-
-        {/* Subtle active bronze accent bar on left edge */}
-        <span
-          aria-hidden="true"
-          className={`pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[#C89B5B] transition-opacity duration-300 ${
-            isActive ? 'opacity-100' : 'opacity-0'
-          }`}
-        />
-
-        <div className="relative z-10 flex min-w-0 items-center gap-4">
-          <span
-            className={`shrink-0 font-mono text-[10.5px] font-semibold tabular-nums tracking-[0.14em] transition-colors ${
-              isActive ? 'text-[#F0D5A0]' : 'text-[#DFC799]'
-            }`}
-          >
-            {String(idx + 1).padStart(2, '0')}
-          </span>
-          <span className="truncate font-display text-[19px] font-medium leading-tight tracking-[0.005em] text-[#FAF8F4] sm:text-[21px]">
-            {slide.name}
-          </span>
-        </div>
-
-        <span className="relative z-10 hidden shrink-0 font-mono text-[9.5px] font-medium uppercase tracking-[0.16em] text-[#FAF8F4]/88 sm:inline">
-          {slide.category}
-        </span>
-      </button>
-    );
+  const handlePointerEnterStrip = (idx: number) => {
+    if (!allowHoverPreviewRef.current || scrollAnimElapsedRef.current < SCROLL_EASE_MS) return;
+    if (window.matchMedia && !window.matchMedia('(hover: hover)').matches) return;
+    if (hoverTimerRef.current !== null) window.clearTimeout(hoverTimerRef.current);
+    hoverTimerRef.current = window.setTimeout(() => {
+      setHoveredIndex(idx);
+    }, HOVER_DEBOUNCE_MS);
   };
+
+  const handlePointerMoveList = () => {
+    if (!allowHoverPreviewRef.current && scrollAnimElapsedRef.current >= SCROLL_EASE_MS) {
+      allowHoverPreviewRef.current = true;
+    }
+  };
+
+  const handlePointerLeaveList = () => {
+    if (hoverTimerRef.current !== null) {
+      window.clearTimeout(hoverTimerRef.current);
+      hoverTimerRef.current = null;
+    }
+    setHoveredIndex(null);
+  };
+
+  const needsScroll = totalTrackH > desktopContainerH;
 
   return (
     <section
@@ -377,7 +337,7 @@ export function AmenitiesCarousel({
     >
       <Container>
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,0.40fr)_minmax(0,0.60fr)] lg:items-center lg:gap-14 xl:gap-16">
-          {/* LEFT COLUMN — Static editorial content (matches reference screenshot exactly) */}
+          {/* LEFT COLUMN — Static editorial content only */}
           <div ref={editorialRef} className="max-w-md">
             <div className="flex flex-wrap items-center gap-3">
               <span className="h-px w-8 bg-[#7B5822]" aria-hidden="true" />
@@ -419,21 +379,24 @@ export function AmenitiesCarousel({
             ) : null}
           </div>
 
-          {/* RIGHT COLUMN — Single vertical stack of full-width compact horizontal image strips */}
-          <div ref={viewportRef} className="relative w-full min-w-0">
+          {/* RIGHT COLUMN — Single vertical stack with TRUE in-place expansion */}
+          <div className="relative w-full min-w-0">
             <div
+              ref={viewportRef}
               role="listbox"
               aria-label={`All ${count} ${eyebrow}`}
               tabIndex={0}
               onKeyDown={handleListKeyDown}
+              onPointerMove={handlePointerMoveList}
+              onPointerLeave={handlePointerLeaveList}
               style={{
-                ['--strip-mobile-h' as string]: `${visibleMobileHeight}px`,
-                ['--strip-desktop-h' as string]: `${visibleDesktopHeight}px`,
+                ['--amen-mobile-h' as string]: `${mobileContainerH}px`,
+                ['--amen-desktop-h' as string]: `${desktopContainerH}px`,
               }}
               className={`relative w-full focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7B5822] ${
-                shouldLoop && !reducedMotion
-                  ? 'h-[var(--strip-mobile-h)] overflow-hidden sm:h-[var(--strip-desktop-h)]'
-                  : 'max-h-[var(--strip-desktop-h)] overflow-y-auto pr-0.5'
+                reducedMotion
+                  ? 'max-h-[var(--amen-desktop-h)] overflow-y-auto pr-0.5'
+                  : 'h-[var(--amen-mobile-h)] overflow-hidden sm:h-[var(--amen-desktop-h)]'
               }`}
             >
               <div
@@ -441,23 +404,148 @@ export function AmenitiesCarousel({
                 style={{ gap: `${STRIP_GAP}px` }}
                 className="flex w-full flex-col will-change-transform"
               >
-                {orderedSlides.map((slide, idx) => renderStrip(slide, idx, false))}
-                {shouldLoop && !reducedMotion
-                  ? orderedSlides.map((slide, idx) => renderStrip(slide, idx, true))
-                  : null}
+                {orderedSlides.map((slide, idx) => {
+                  const isExpanded = idx === visualActiveIndex;
+                  const isAuthoritativeActive = idx === activeIndex;
+
+                  return (
+                    <button
+                      key={slide.id}
+                      type="button"
+                      role="option"
+                      aria-selected={isAuthoritativeActive}
+                      data-amenity-strip="primary"
+                      data-amenity-index={idx}
+                      data-expanded={isExpanded ? 'true' : 'false'}
+                      onClick={() => selectStrip(idx)}
+                      onPointerEnter={() => handlePointerEnterStrip(idx)}
+                      style={{
+                        height: `${isExpanded ? ACTIVE_H : INACTIVE_H}px`,
+                        transition: reducedMotion
+                          ? 'none'
+                          : 'height 560ms cubic-bezier(0.22, 1, 0.36, 1), border-color 320ms ease, box-shadow 420ms ease',
+                      }}
+                      className={`group relative flex w-full shrink-0 cursor-pointer overflow-hidden rounded-[3px] border text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7B5822] ${
+                        isExpanded
+                          ? 'border-[#7B5822]/80 shadow-[0_14px_34px_-18px_rgba(20,35,29,0.52)]'
+                          : 'border-[#D8D0C0]/85 hover:border-[#7B5822]/55'
+                      }`}
+                    >
+                      {slide.media?.url ? (
+                        <img
+                          src={slide.media.url}
+                          alt={slide.media.alt || slide.name}
+                          width={slide.media.width}
+                          height={slide.media.height}
+                          loading={idx < 8 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          style={{
+                            objectPosition: slide.focalPoint || '50% 50%',
+                            transform: isExpanded ? 'scale(1.03)' : 'scale(1)',
+                            transition: reducedMotion
+                              ? 'none'
+                              : 'transform 900ms cubic-bezier(0.22, 1, 0.36, 1)',
+                          }}
+                          className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                        />
+                      ) : (
+                        <div className="pointer-events-none absolute inset-0 bg-[#2C3A33]" aria-hidden="true" />
+                      )}
+
+                      {/* Crossfading scrims: rich vertical gradient when expanded, calm horizontal scrim when compact */}
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          opacity: isExpanded ? 1 : 0,
+                          transition: reducedMotion ? 'none' : 'opacity 420ms ease',
+                        }}
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0E1A15]/90 via-[#12201A]/34 to-[#12201A]/18"
+                      />
+                      <div
+                        aria-hidden="true"
+                        style={{
+                          opacity: isExpanded ? 0 : 1,
+                          transition: reducedMotion ? 'none' : 'opacity 360ms ease',
+                        }}
+                        className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#16251F]/84 via-[#16251F]/58 to-[#16251F]/48"
+                      />
+
+                      {/* Left bronze accent bar on expanded card */}
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          opacity: isExpanded ? 1 : 0,
+                          transition: reducedMotion ? 'none' : 'opacity 300ms ease',
+                        }}
+                        className="pointer-events-none absolute inset-y-0 left-0 w-[3.5px] bg-[#C89B5B]"
+                      />
+
+                      {/* Compact single-line header (fades out cleanly while expanded panel fades in) */}
+                      <div
+                        aria-hidden={isExpanded}
+                        style={{
+                          opacity: isExpanded ? 0 : 1,
+                          transition: reducedMotion ? 'none' : 'opacity 220ms ease',
+                        }}
+                        className="pointer-events-none absolute inset-0 flex items-center justify-between gap-4 px-5"
+                      >
+                        <div className="flex min-w-0 items-center gap-4">
+                          <span className="shrink-0 font-mono text-[10.5px] font-semibold tabular-nums tracking-[0.14em] text-[#DFC799]">
+                            {String(idx + 1).padStart(2, '0')}
+                          </span>
+                          <span className="truncate font-display text-[19px] font-medium leading-tight text-[#FAF8F4] sm:text-[20px]">
+                            {slide.name}
+                          </span>
+                        </div>
+                        <span className="hidden shrink-0 font-mono text-[9.5px] font-medium uppercase tracking-[0.16em] text-[#FAF8F4]/88 sm:inline">
+                          {slide.category}
+                        </span>
+                      </div>
+
+                      {/* Expanded content inside the card (stays mounted & crossfades smoothly — zero pop) */}
+                      <div
+                        aria-hidden={!isExpanded}
+                        style={{
+                          opacity: isExpanded ? 1 : 0,
+                          transform: isExpanded ? 'translateY(0)' : 'translateY(8px)',
+                          transition: reducedMotion
+                            ? 'none'
+                            : 'opacity 360ms cubic-bezier(0.22, 1, 0.36, 1) 90ms, transform 460ms cubic-bezier(0.22, 1, 0.36, 1) 60ms',
+                        }}
+                        className="pointer-events-none absolute inset-0 flex flex-col justify-between p-5"
+                      >
+                        <div className="flex items-center justify-between gap-3">
+                          <span className="inline-flex items-center rounded-xs bg-[#FAF8F4]/92 px-2 py-0.5 font-mono text-[9.5px] font-semibold tabular-nums uppercase tracking-[0.14em] text-[#1A3128]">
+                            {String(idx + 1).padStart(2, '0')} · {slide.category}
+                          </span>
+                        </div>
+                        <div className="max-w-lg">
+                          <h3 className="font-display text-2xl font-medium leading-tight text-[#FAF8F4] sm:text-[28px]">
+                            {slide.name}
+                          </h3>
+                          {slide.description ? (
+                            <p className="mt-1.5 text-[13px] leading-relaxed text-[#FAF8F4]/88 line-clamp-2">
+                              {slide.description}
+                            </p>
+                          ) : null}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* Subtle top/bottom fade masks so scrolling strips dissolve softly into ivory canvas */}
-            {shouldLoop && !reducedMotion ? (
+            {/* Subtle top/bottom fade masks when list scrolls vertically */}
+            {needsScroll && !reducedMotion ? (
               <>
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 top-0 h-5 bg-gradient-to-b from-[#FAF8F4]/70 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-[#FAF8F4]/65 to-transparent"
                 />
                 <div
                   aria-hidden="true"
-                  className="pointer-events-none absolute inset-x-0 bottom-0 h-7 bg-gradient-to-t from-[#FAF8F4]/85 to-transparent"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-[#FAF8F4]/80 to-transparent"
                 />
               </>
             ) : null}

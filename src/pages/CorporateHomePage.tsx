@@ -82,9 +82,44 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
     void loadPublicSite();
   }, [loadPublicSite]);
 
+  const homeJsonLd = useMemo(() => {
+    if (previewConfig || typeof window === 'undefined') return null;
+    const origin = window.location.origin;
+    const org: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: company.brandName,
+      url: `${origin}/`,
+      description: company.summary,
+    };
+    if (company.contact.email?.trim()) org.email = company.contact.email.trim();
+    if (company.contact.phone?.trim()) org.telephone = company.contact.phone.trim();
+    if (company.contact.officeAddress?.trim()) {
+      org.address = {
+        '@type': 'PostalAddress',
+        streetAddress: company.contact.officeAddress.trim(),
+      };
+    }
+    const socialUrls = company.contact.socialLinks.map((s) => s.url).filter(Boolean);
+    if (socialUrls.length > 0) org.sameAs = socialUrls;
+    if (company.logo?.url) org.logo = company.logo.url;
+
+    const website = {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: company.brandName,
+      url: `${origin}/`,
+    };
+    return [org, website];
+  }, [previewConfig, company]);
+
   useDocumentMeta({
-    title: company.seo.title,
+    title: previewConfig ? `Homepage Draft Preview — ${company.brandName}` : company.seo.title,
     description: company.seo.description,
+    robots: previewConfig ? 'noindex, nofollow' : 'index, follow',
+    ogImage: homepageConfig.hero.image.url,
+    ogSiteName: company.brandName,
+    jsonLd: homeJsonLd,
   });
 
   // Apply featured project selection, order, and display title/description overrides (published only).

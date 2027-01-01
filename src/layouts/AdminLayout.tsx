@@ -16,6 +16,7 @@ import {
 import { Link, Navigate, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { MerakiLogo } from '@/components/brand/MerakiLogo';
 import { ROUTES } from '@/config/routes';
+import { useDocumentMeta } from '@/hooks/useDocumentMeta';
 import { useAdminAuth } from '@/lib/auth/AdminAuthContext';
 
 export interface AdminLayoutProps {
@@ -35,6 +36,10 @@ const ADMIN_NAV = [
  * Protected Admin CMS layout shell backed by server-side Netlify Function session verification.
  */
 export function AdminLayout({ children }: AdminLayoutProps) {
+  useDocumentMeta({
+    title: 'Admin CMS — Meraki Prop Solutions',
+    robots: 'noindex, nofollow',
+  });
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();

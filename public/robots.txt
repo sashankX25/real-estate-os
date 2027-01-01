@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Allow: /projects/
+
+Disallow: /admin/
+Disallow: /api/
+Disallow: /dev/
+Disallow: /status
+
+Sitemap: /sitemap.xml

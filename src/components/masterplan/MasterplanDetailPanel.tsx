@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Layers, MapPin, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Surface } from '@/components/ui/Surface';
-import { MARKER_CATEGORY_META, MARKER_STATUS_META } from '@/data/masterplan';
+import { getMarkerCategoryStyle, MARKER_STATUS_META } from '@/data/masterplan';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { MOTION_EASE } from '@/lib/motion';
 import type { MasterplanMarker } from '@/types';
@@ -19,11 +19,12 @@ export function MasterplanDetailPanel({
   totalMarkers,
 }: MasterplanDetailPanelProps) {
   const reducedMotion = useReducedMotion();
+  const markerStyle = marker ? getMarkerCategoryStyle(marker) : null;
 
   return (
     <Surface variant="elevated" className="flex h-full flex-col justify-between p-5 sm:p-6">
       <AnimatePresence mode="wait">
-        {marker ? (
+        {marker && markerStyle ? (
           <motion.div
             key={marker.id}
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
@@ -36,9 +37,9 @@ export function MasterplanDetailPanel({
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className="inline-flex h-7 items-center rounded-sm px-2.5 font-mono text-[11px] font-semibold text-ink-inverse"
-                  style={{ backgroundColor: MARKER_CATEGORY_META[marker.category].color }}
+                  style={{ backgroundColor: markerStyle.color }}
                 >
-                  {marker.code} · {MARKER_CATEGORY_META[marker.category].label}
+                  {marker.code} · {markerStyle.label}
                 </span>
                 <Badge tone={MARKER_STATUS_META[marker.status].tone}>
                   {MARKER_STATUS_META[marker.status].label}

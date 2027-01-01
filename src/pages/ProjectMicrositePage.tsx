@@ -99,15 +99,57 @@ export function ProjectMicrositePage({
     void loadPublished();
   }, [loadPublished]);
 
+  const projectJsonLd = useMemo(() => {
+    if (!project || isDraftPreview || !project.published || typeof window === 'undefined') {
+      return null;
+    }
+    const origin = window.location.origin;
+    const url = `${origin}${ROUTES.microsite.bySlug(project.slug)}`;
+    const listing: Record<string, unknown> = {
+      '@context': 'https://schema.org',
+      '@type': 'RealEstateListing',
+      name: project.name,
+      description: project.seo.description || project.summary || project.subtitle,
+      url,
+    };
+    if (project.heroMedia?.url) listing.image = project.heroMedia.url;
+    if (project.locationLabel) {
+      listing.address = {
+        '@type': 'PostalAddress',
+        addressLocality: project.locationLabel,
+      };
+    }
+    if (project.updatedAt) listing.datePosted = project.updatedAt.split('T')[0];
+
+    const breadcrumb = {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: company.brandName, item: `${origin}/` },
+        { '@type': 'ListItem', position: 2, name: project.name, item: url },
+      ],
+    };
+
+    return [listing, breadcrumb];
+  }, [project, isDraftPreview, company.brandName]);
+
+  const isIndexableProject = Boolean(project && project.published && !isDraftPreview && !errorKind);
+
   useDocumentMeta({
     title: project
-      ? project.seo.title
+      ? isDraftPreview
+        ? `Draft Preview: ${project.name} — ${company.brandName}`
+        : project.seo.title
       : errorKind === 'server'
-        ? 'Temporarily Unavailable — Meraki Prop Solutions'
-        : 'Project Not Found — Meraki Prop Solutions',
+        ? `Temporarily Unavailable — ${company.brandName}`
+        : `Project Not Found — ${company.brandName}`,
     description: project
-      ? project.seo.description
+      ? project.seo.description || project.subtitle
       : 'No published project matches this route.',
+    robots: isIndexableProject ? 'index, follow' : 'noindex, nofollow',
+    ogImage: project?.heroMedia?.url,
+    ogSiteName: company.brandName,
+    jsonLd: projectJsonLd,
   });
 
   const navItems = useMemo<MicrositeNavLink[]>(() => {
