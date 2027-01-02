@@ -85,7 +85,7 @@ export function StatsSection({
               >
                 <dd
                   data-stat-index={idx}
-                  className="font-display text-5xl font-medium leading-none tracking-[-0.02em] text-brand sm:text-6xl"
+                  className="font-display text-5xl font-medium leading-none tracking-[-0.02em] text-ink sm:text-6xl"
                 >
                   {formatStatValue(stat.target, stat)}
                 </dd>

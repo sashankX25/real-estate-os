@@ -27,7 +27,7 @@ import {
 import { useDocumentMeta } from '@/hooks';
 import { CorporateShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
-import { getSectionThemeStyle } from '@/lib/theme/colorTheme';
+import { getSectionSurfaceTone, getSectionThemeStyle } from '@/lib/theme/colorTheme';
 import type { CompanyProfile, HomepageConfig, HomepageSectionConfig, ProjectRecord } from '@/types';
 
 export interface CorporateHomePageProps {
@@ -202,7 +202,12 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
     const style = getSectionThemeStyle(hex);
     if (!style) return <div key={key}>{node}</div>;
     return (
-      <div key={key} className="re-themed-section" style={style}>
+      <div
+        key={key}
+        className="re-themed-section"
+        data-surface={getSectionSurfaceTone(hex)}
+        style={style}
+      >
         {node}
       </div>
     );

@@ -80,7 +80,7 @@ export function ExpertiseSection({
                   <span className="font-mono text-xs tracking-[0.14em] text-accent">
                     {item.number}
                   </span>
-                  <Icon className="h-5 w-5 text-brand" strokeWidth={1.5} aria-hidden="true" />
+                  <Icon className="h-5 w-5 text-accent" strokeWidth={1.5} aria-hidden="true" />
                 </div>
 
                 <h3 className="mt-5 font-display text-3xl font-medium tracking-[-0.01em] text-ink">

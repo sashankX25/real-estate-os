@@ -41,8 +41,8 @@ export interface CinematicLivingFramesProps {
 
 const PERSONALITY_CONFIG = {
   energetic: {
-    sectionBg: 'bg-[#FAF8F4]',
-    borderClass: 'border-t border-[#E6DFD1]',
+    sectionBg: 'bg-canvas',
+    borderClass: 'border-t border-border',
     autoplayMs: 3600,
     flexTransition: 'flex-grow 680ms cubic-bezier(0.25, 0.85, 0.25, 1)',
     overlayTransition: 'opacity 480ms cubic-bezier(0.25, 0.85, 0.25, 1)',
@@ -52,20 +52,20 @@ const PERSONALITY_CONFIG = {
     entranceY: 22,
     kenBurnsScale: 1.065,
     kenBurnsDuration: 4.8,
-    progressColor: 'bg-[#7B5822]',
-    accentRule: 'bg-[#7B5822]',
-    eyebrowColor: 'text-[#7B5822]',
-    activeRing: 'border-[#7B5822]/55',
+    progressColor: 'bg-accent',
+    accentRule: 'bg-accent',
+    eyebrowColor: 'text-accent',
+    activeRing: 'border-accent/55',
     inactiveOverlay: 'bg-gradient-to-r from-[#14231D]/86 via-[#14231D]/62 to-[#14231D]/52',
     activeOverlay: 'bg-gradient-to-t from-[#101D18]/86 via-[#101D18]/24 to-transparent',
-    stripHover: 'hover:border-[#7B5822]/70',
+    stripHover: 'hover:border-accent/70',
     activeBadgeBg: 'bg-[#FAF8F4]/94 text-[#1A3128]',
     subtleGradient:
       'radial-gradient(64% 58% at 100% 0%, rgba(123, 88, 34, 0.055), transparent 72%)',
   },
   calm: {
-    sectionBg: 'bg-[#F2EFE8]',
-    borderClass: 'border-y border-[#E2DACB]',
+    sectionBg: 'bg-surface-muted',
+    borderClass: 'border-y border-border',
     autoplayMs: 5200,
     flexTransition: 'flex-grow 980ms cubic-bezier(0.22, 1, 0.36, 1)',
     overlayTransition: 'opacity 720ms cubic-bezier(0.22, 1, 0.36, 1)',
@@ -75,13 +75,13 @@ const PERSONALITY_CONFIG = {
     entranceY: 16,
     kenBurnsScale: 1.04,
     kenBurnsDuration: 6.4,
-    progressColor: 'bg-[#1A3128]',
-    accentRule: 'bg-[#1A3128]/70',
-    eyebrowColor: 'text-[#1A3128]',
-    activeRing: 'border-[#1A3128]/45',
+    progressColor: 'bg-accent',
+    accentRule: 'bg-accent/80',
+    eyebrowColor: 'text-accent',
+    activeRing: 'border-accent/50',
     inactiveOverlay: 'bg-gradient-to-r from-[#162720]/82 via-[#1E352B]/56 to-[#1E352B]/46',
     activeOverlay: 'bg-gradient-to-t from-[#13221C]/80 via-[#13221C]/20 to-transparent',
-    stripHover: 'hover:border-[#1A3128]/45',
+    stripHover: 'hover:border-accent/55',
     activeBadgeBg: 'bg-[#E9EFEA]/94 text-[#1A3128]',
     subtleGradient:
       'radial-gradient(68% 60% at 0% 100%, rgba(26, 49, 40, 0.06), transparent 72%)',
@@ -458,7 +458,7 @@ export function CinematicLivingFrames({
               {ctaLabel && ctaHref ? (
                 <a
                   href={ctaHref}
-                  className="group mt-4 inline-flex items-center gap-2.5 border-b border-[#7B5822]/55 pb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#1A3128] transition-colors hover:border-[#1A3128] hover:text-[#7B5822]"
+                  className="group mt-4 inline-flex items-center gap-2.5 border-b border-accent/65 pb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink transition-colors hover:border-ink hover:text-accent"
                 >
                   <span>{ctaLabel}</span>
                   <ArrowRight
@@ -470,7 +470,7 @@ export function CinematicLivingFrames({
             </div>
 
             {/* Active frame caption (reserved min-height prevents layout shift) + controls */}
-            <div className="mt-6 border-t border-[#DCD3C4] pt-3.5 lg:mt-4">
+            <div className="mt-6 border-t border-border pt-3.5 lg:mt-4">
               <div className="relative min-h-[104px]">
                 <AnimatePresence mode="sync" initial={false}>
                   <motion.div
@@ -493,7 +493,7 @@ export function CinematicLivingFrames({
                     className="absolute inset-x-0 top-0"
                   >
                     <div className="flex items-center justify-between gap-3">
-                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-[#7B5822]">
+                      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-accent">
                         {active.category}
                       </span>
                       <span
@@ -517,7 +517,7 @@ export function CinematicLivingFrames({
 
               {/* Progress hairline */}
               <div
-                className="mt-4 h-[2px] w-full overflow-hidden bg-[#DDD5C7]"
+                className="mt-4 h-[2px] w-full overflow-hidden bg-border"
                 aria-hidden="true"
               >
                 <div
@@ -538,7 +538,7 @@ export function CinematicLivingFrames({
                     onClick={goPrev}
                     disabled={count <= 1}
                     aria-label={`Previous ${personality === 'calm' ? 'environment frame' : 'amenity'}`}
-                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-[#D4CBBA] bg-[#FAF8F4]/70 text-[#1A3128] transition-colors hover:border-[#1A3128] hover:bg-[#1A3128] hover:text-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink transition-colors hover:border-ink hover:bg-ink hover:text-canvas disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -547,7 +547,7 @@ export function CinematicLivingFrames({
                     onClick={goNext}
                     disabled={count <= 1}
                     aria-label={`Next ${personality === 'calm' ? 'environment frame' : 'amenity'}`}
-                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-[#D4CBBA] bg-[#FAF8F4]/70 text-[#1A3128] transition-colors hover:border-[#1A3128] hover:bg-[#1A3128] hover:text-[#FAF8F4] disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-border-strong bg-surface text-ink transition-colors hover:border-ink hover:bg-ink hover:text-canvas disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <ChevronRight className="h-4 w-4" aria-hidden="true" />
                   </button>
@@ -556,7 +556,7 @@ export function CinematicLivingFrames({
                       type="button"
                       onClick={() => setIsPlaying((p) => !p)}
                       aria-label={isPlaying ? 'Pause autoplay' : 'Play autoplay'}
-                      className="ml-1 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-[#D4CBBA] bg-[#FAF8F4]/70 px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#1A3128] transition-colors hover:border-[#7B5822] hover:text-[#7B5822]"
+                      className="ml-1 inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-sm border border-border-strong bg-surface px-3 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink transition-colors hover:border-accent hover:text-accent"
                     >
                       {isPlaying ? (
                         <>
@@ -578,7 +578,7 @@ export function CinematicLivingFrames({
                   type="button"
                   onClick={() => setFocusModeOpen(true)}
                   aria-label="Open fullscreen focus mode"
-                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-[#1A3128] transition-colors hover:text-[#7B5822]"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink transition-colors hover:text-accent"
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Focus Mode</span>

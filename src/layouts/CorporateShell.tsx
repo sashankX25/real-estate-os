@@ -15,6 +15,7 @@ export interface CorporateShellProps {
   readonly headerBg?: string;
   readonly footerBg?: string;
   readonly ctaHref?: string;
+  readonly heroIsLight?: boolean;
 }
 
 /**
@@ -31,6 +32,7 @@ export function CorporateShell({
   headerBg,
   footerBg,
   ctaHref,
+  heroIsLight = false,
 }: CorporateShellProps) {
   return (
     <div id="top" style={getSectionThemeStyle(pageBg)} className="flex min-h-svh flex-col bg-canvas text-ink">
@@ -41,6 +43,7 @@ export function CorporateShell({
         navItems={navItems}
         headerBg={headerBg}
         ctaHref={ctaHref}
+        heroIsLight={heroIsLight}
       />
       <main id="corporate-main" className="flex-1">
         {children}

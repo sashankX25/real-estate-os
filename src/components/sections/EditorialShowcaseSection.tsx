@@ -60,16 +60,16 @@ export function EditorialShowcaseSection({
         <div ref={wrapperRef}>
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-end">
             <div className="lg:col-span-7">
-              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent-soft">
+              <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
                 {eyebrow}
               </p>
-              <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink-inverse sm:text-5xl lg:text-6xl">
+              <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl lg:text-6xl">
                 {headline}
               </h2>
             </div>
 
             <div className="lg:col-span-5">
-              <p className="text-base leading-relaxed text-ink-inverse-muted">{body}</p>
+              <p className="text-base leading-relaxed text-ink-secondary">{body}</p>
             </div>
           </div>
 
@@ -83,7 +83,7 @@ export function EditorialShowcaseSection({
               />
             </div>
           ) : (
-            <figure className="mt-12 overflow-hidden rounded-sm border border-border-inverse bg-brand/40">
+            <figure className="mt-12 overflow-hidden rounded-sm border border-border bg-surface-muted">
               <div className="aspect-[16/9] w-full overflow-hidden">
                 <img
                   ref={imageRef}
@@ -99,13 +99,13 @@ export function EditorialShowcaseSection({
             </figure>
           )}
 
-          <div className="mt-10 grid grid-cols-1 gap-8 border-t border-border-inverse pt-8 md:grid-cols-3">
+          <div className="mt-10 grid grid-cols-1 gap-8 border-t border-border pt-8 md:grid-cols-3">
             {highlights.map((item) => (
               <div key={item.id}>
-                <h3 className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent-soft">
+                <h3 className="font-mono text-[11px] uppercase tracking-[0.14em] text-accent">
                   {item.label}
                 </h3>
-                <p className="mt-2.5 text-sm leading-relaxed text-ink-inverse-muted">{item.text}</p>
+                <p className="mt-2.5 text-sm leading-relaxed text-ink-secondary">{item.text}</p>
               </div>
             ))}
           </div>

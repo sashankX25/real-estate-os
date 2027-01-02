@@ -40,7 +40,20 @@ export function CorporateFooter({
 
   return (
     <footer
-      style={getSectionThemeStyle(normFooterBg)}
+      data-surface={isDark ? 'dark' : 'light'}
+      style={{
+        ...(isDark && !normFooterBg
+          ? ({ '--re-accent': '#e0a07d' } as React.CSSProperties)
+          : {}),
+        ...(getSectionThemeStyle(normFooterBg) ?? {}),
+        ...(!isDark
+          ? ({
+              '--re-ink-inverse': '#1a1c1a',
+              '--re-ink-inverse-muted': '#4b534d',
+              '--re-border-inverse': 'rgba(26, 28, 26, 0.16)',
+            } as React.CSSProperties)
+          : {}),
+      }}
       className="overflow-x-clip bg-surface-deep text-ink-inverse"
     >
       <Container className="py-16 sm:py-20">
@@ -136,13 +149,13 @@ export function CorporateFooter({
               <ul className="mt-5 space-y-4 text-sm text-ink-inverse/85">
                 {company.contact.officeAddress.trim() ? (
                   <li className="flex items-start gap-3">
-                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#D58E6D]" aria-hidden="true" />
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                     <span className="break-words leading-relaxed">{company.contact.officeAddress}</span>
                   </li>
                 ) : null}
                 {company.contact.phone.trim() ? (
                   <li className="flex items-center gap-3">
-                    <Phone className="h-4 w-4 shrink-0 text-[#D58E6D]" aria-hidden="true" />
+                    <Phone className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                     <a
                       href={`tel:${company.contact.phone.replace(/\s+/g, '')}`}
                       className="transition-colors hover:text-ink-inverse"
@@ -153,7 +166,7 @@ export function CorporateFooter({
                 ) : null}
                 {company.contact.email.trim() ? (
                   <li className="flex items-center gap-3">
-                    <Mail className="h-4 w-4 shrink-0 text-[#D58E6D]" aria-hidden="true" />
+                    <Mail className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                     <a
                       href={`mailto:${company.contact.email}`}
                       className="break-all transition-colors hover:text-ink-inverse"
@@ -167,7 +180,7 @@ export function CorporateFooter({
               <div className="mt-5">
                 <a
                   href={ROUTES.corporate.enquire}
-                  className="inline-flex items-center gap-2 border-b border-[#D58E6D]/60 pb-1 text-sm font-medium text-ink-inverse transition-colors hover:border-ink-inverse hover:text-[#D58E6D]"
+                  className="inline-flex items-center gap-2 border-b border-accent/60 pb-1 text-sm font-medium text-ink-inverse transition-colors hover:border-ink-inverse hover:text-accent"
                 >
                   <span>Enquire with our team</span>
                   <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />

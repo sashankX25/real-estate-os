@@ -23,7 +23,20 @@ export function MicrositeFooter({ project, company, navItems, footerBg }: Micros
 
   return (
     <footer
-      style={getSectionThemeStyle(normFooterBg)}
+      data-surface={isDark ? 'dark' : 'light'}
+      style={{
+        ...(isDark && !normFooterBg
+          ? ({ '--re-accent': '#e0a07d' } as React.CSSProperties)
+          : {}),
+        ...(getSectionThemeStyle(normFooterBg) ?? {}),
+        ...(!isDark
+          ? ({
+              '--re-ink-inverse': '#1a1c1a',
+              '--re-ink-inverse-muted': '#4b534d',
+              '--re-border-inverse': 'rgba(26, 28, 26, 0.16)',
+            } as React.CSSProperties)
+          : {}),
+      }}
       className="overflow-x-clip bg-surface-deep text-ink-inverse"
     >
       <Container className="py-16 sm:py-20">
@@ -96,7 +109,7 @@ export function MicrositeFooter({ project, company, navItems, footerBg }: Micros
 
             <Link
               to={ROUTES.root}
-              className="mt-6 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-[#D58E6D] transition-colors hover:text-ink-inverse"
+              className="mt-6 inline-flex items-center gap-2 text-xs font-medium uppercase tracking-[0.12em] text-accent transition-colors hover:text-ink-inverse"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Return to {company.brandName}</span>

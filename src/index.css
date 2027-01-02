@@ -137,7 +137,35 @@
 /* Scoped CMS background override: applies cleanly to the section shell without clobbering nested cards */
 .re-themed-section > section {
   background-color: var(--re-section-bg) !important;
-  color: var(--re-ink);
+  color: var(--re-ink) !important;
+}
+
+.re-themed-section[data-surface='dark'] > section {
+  --re-ink-inverse: #faf8f4;
+  --re-ink-inverse-muted: #d4dad4;
+  --re-border-inverse: rgba(250, 248, 244, 0.26);
+}
+
+.re-themed-section[data-surface='dark'] .bg-brand {
+  background-color: var(--re-cta-bg);
+  color: var(--re-cta-ink);
+}
+
+.re-themed-section[data-surface='dark'] .bg-brand:hover {
+  background-color: #ebe5d9;
+}
+
+/* Default deep sections stay on-dark unless overridden by a light CMS theme */
+section.bg-surface-deep:not(.re-themed-section[data-surface='light'] > section):not([data-surface='light']) {
+  --re-ink: #faf8f4;
+  --re-ink-secondary: #dce2dc;
+  --re-ink-muted: #c4cec5;
+  --re-ink-inverse: #faf8f4;
+  --re-ink-inverse-muted: #d4dad4;
+  --re-accent: #e0a07d;
+  --re-accent-soft: #f0e8da;
+  --re-border: rgba(250, 248, 244, 0.22);
+  --re-border-inverse: rgba(250, 248, 244, 0.24);
 }
 
 /* Global reduced-motion respect across CSS animations, transitions, and smooth scroll */

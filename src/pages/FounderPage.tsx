@@ -12,7 +12,7 @@ import {
 import { useDocumentMeta } from '@/hooks';
 import { AppShell, CorporateShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
-import { getSectionThemeStyle } from '@/lib/theme/colorTheme';
+import { getSectionSurfaceTone, getSectionThemeStyle } from '@/lib/theme/colorTheme';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import type { CompanyProfile, HomepageConfig } from '@/types';
 
@@ -161,6 +161,7 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
       headerBg={theme.header}
       footerBg={theme.footer}
       ctaHref="/#enquire"
+      heroIsLight={getSectionSurfaceTone(theme.hero) === 'light'}
     >
       {previewConfig ? (
         <div
@@ -176,18 +177,19 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
       <Section
         tone="deep"
         spacing="spacious"
+        data-surface={getSectionSurfaceTone(theme.hero)}
         style={getSectionThemeStyle(theme.hero)}
         className="pt-32 sm:pt-36 lg:pt-40"
       >
         <Container width="narrow" className="text-center">
-          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent-soft">
+          <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
             {founder.navLabel || 'Our Founder'}
           </p>
-          <h1 className="mt-4 font-display text-4xl font-medium leading-[1.06] tracking-[-0.02em] sm:text-6xl">
+          <h1 className="mt-4 font-display text-4xl font-medium leading-[1.06] tracking-[-0.02em] text-ink sm:text-6xl">
             {founder.headline.trim() || founder.fullName.trim() || 'Leadership & Vision'}
           </h1>
           {founder.intro.trim() ? (
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-ink-inverse-muted sm:text-lg">
+            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-ink-secondary sm:text-lg">
               {founder.intro}
             </p>
           ) : null}
@@ -290,35 +292,40 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
 
       {/* 5. Philosophy, Vision & Mission */}
       {hasPhilosophy ? (
-        <Section tone="deep" spacing="spacious" style={getSectionThemeStyle(theme.philosophy)}>
+        <Section
+          tone="deep"
+          spacing="spacious"
+          data-surface={getSectionSurfaceTone(theme.philosophy)}
+          style={getSectionThemeStyle(theme.philosophy)}
+        >
           <Container>
             <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
               {founder.philosophy.trim() ? (
-                <div className="border-t border-border-inverse pt-6">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent-soft">
+                <div className="border-t border-border pt-6">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
                     Philosophy
                   </p>
-                  <p className="mt-4 text-sm leading-relaxed text-ink-inverse-muted sm:text-base">
+                  <p className="mt-4 text-sm leading-relaxed text-ink-secondary sm:text-base">
                     {founder.philosophy}
                   </p>
                 </div>
               ) : null}
               {founder.vision.trim() ? (
-                <div className="border-t border-border-inverse pt-6">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent-soft">
+                <div className="border-t border-border pt-6">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
                     Vision
                   </p>
-                  <p className="mt-4 text-sm leading-relaxed text-ink-inverse-muted sm:text-base">
+                  <p className="mt-4 text-sm leading-relaxed text-ink-secondary sm:text-base">
                     {founder.vision}
                   </p>
                 </div>
               ) : null}
               {founder.mission.trim() ? (
-                <div className="border-t border-border-inverse pt-6">
-                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent-soft">
+                <div className="border-t border-border pt-6">
+                  <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
                     Mission
                   </p>
-                  <p className="mt-4 text-sm leading-relaxed text-ink-inverse-muted sm:text-base">
+                  <p className="mt-4 text-sm leading-relaxed text-ink-secondary sm:text-base">
                     {founder.mission}
                   </p>
                 </div>

@@ -294,7 +294,7 @@ export function LocationConnectivitySection({
           <div
             role="tablist"
             aria-label="Connectivity categories"
-            className="flex gap-4 overflow-x-auto border-b border-[#E2DACB] py-3 lg:hidden"
+            className="flex gap-4 overflow-x-auto border-b border-border py-3 lg:hidden"
           >
             {categoryGroups.map(({ category, items }) => {
               const meta = LANDMARK_CATEGORY_META[category];
@@ -312,19 +312,19 @@ export function LocationConnectivitySection({
                   }}
                   className={`relative flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap pb-2 pt-1 font-mono text-[10.5px] uppercase tracking-[0.1em] transition-colors ${
                     isSelected
-                      ? 'font-semibold text-[#1A3128]'
-                      : 'text-ink-muted hover:text-[#1A3128]'
+                      ? 'font-semibold text-ink'
+                      : 'text-ink-muted hover:text-ink'
                   }`}
                 >
                   <Icon
-                    className={`h-3.5 w-3.5 ${isSelected ? 'text-[#7B5822]' : 'text-ink-muted'}`}
+                    className={`h-3.5 w-3.5 ${isSelected ? 'text-accent' : 'text-ink-muted'}`}
                     aria-hidden="true"
                   />
                   <span>{getShortLabel(category)}</span>
                   <span className="text-[9.5px] opacity-65">({items.length})</span>
                   {isSelected ? (
                     <span
-                      className="absolute inset-x-0 -bottom-[13px] h-[2px] bg-[#7B5822]"
+                      className="absolute inset-x-0 -bottom-[13px] h-[2px] bg-accent"
                       aria-hidden="true"
                     />
                   ) : null}
@@ -345,7 +345,7 @@ export function LocationConnectivitySection({
             {/* Zone 1 — Slim Vertical Category Navigator (desktop lg+) */}
             <nav
               aria-label="Connectivity destination categories"
-              className="hidden flex-col gap-1 lg:flex lg:border-r lg:border-[#E2DACB] lg:pr-4"
+              className="hidden flex-col gap-1 lg:flex lg:border-r lg:border-border lg:pr-4"
             >
               {categoryGroups.map(({ category, items }) => {
                 const meta = LANDMARK_CATEGORY_META[category];
@@ -360,15 +360,15 @@ export function LocationConnectivitySection({
                     aria-label={`${meta.label} (${items.length} destinations)`}
                     className={`group relative flex w-full cursor-pointer flex-col items-start gap-1 py-3.5 pl-3 pr-2 text-left transition-colors ${
                       isSelected
-                        ? 'text-[#1A3128]'
-                        : 'text-ink-muted hover:text-[#1A3128]'
+                        ? 'text-ink'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     {isSelected ? (
                       <motion.span
                         layoutId="connectivity-cat-indicator"
                         transition={{ duration: 0.28, ease: MOTION_EASE.editorial }}
-                        className="absolute inset-y-2 left-0 w-[2px] bg-[#7B5822]"
+                        className="absolute inset-y-2 left-0 w-[2px] bg-accent"
                         aria-hidden="true"
                       />
                     ) : null}
@@ -376,8 +376,8 @@ export function LocationConnectivitySection({
                       <Icon
                         className={`h-4 w-4 transition-colors ${
                           isSelected
-                            ? 'text-[#1A3128]'
-                            : 'text-ink-muted group-hover:text-[#7B5822]'
+                            ? 'text-ink'
+                            : 'text-ink-muted group-hover:text-accent'
                         }`}
                         aria-hidden="true"
                       />
@@ -394,7 +394,7 @@ export function LocationConnectivitySection({
                     </span>
                     <span
                       className={`h-px w-full transition-colors ${
-                        isSelected ? 'bg-[#7B5822]/45' : 'bg-[#EAE3D5]'
+                        isSelected ? 'bg-accent/45' : 'bg-border'
                       }`}
                       aria-hidden="true"
                     />
@@ -441,7 +441,7 @@ export function LocationConnectivitySection({
                   type="button"
                   onClick={() => setExplorerCollapsed(false)}
                   aria-label="Expand destination explorer"
-                  className="flex h-full min-h-[180px] cursor-pointer flex-col items-center gap-3 border-l border-[#E2DACB] px-3 py-4 text-[#1A3128] transition-colors hover:bg-[#F2EFE8] hover:text-[#7B5822]"
+                  className="flex h-full min-h-[180px] cursor-pointer flex-col items-center gap-3 border-l border-border px-3 py-4 text-ink transition-colors hover:bg-surface-muted hover:text-accent"
                 >
                   <PanelRightOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span
@@ -452,18 +452,18 @@ export function LocationConnectivitySection({
                   </span>
                 </button>
               ) : (
-                <div className="border-l border-[#E2DACB] pl-6">
+                <div className="border-l border-border pl-6">
                   {/* Explorer header + Collapse toggle */}
                   <div className="flex items-start justify-between gap-2 pb-4">
                     <div className="min-w-0">
-                      <p className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-[#7B5822]">
+                      <p className="font-mono text-[9.5px] uppercase tracking-[0.16em] text-accent">
                         {activeGroup
                           ? `${String(activeGroup.items.length).padStart(2, '0')} ${
                               activeGroup.items.length === 1 ? 'Destination' : 'Destinations'
                             }`
                           : 'Nearby Destinations'}
                       </p>
-                      <h3 className="mt-1 font-display text-[26px] font-medium leading-tight text-[#1A3128]">
+                      <h3 className="mt-1 font-display text-[26px] font-medium leading-tight text-ink">
                         {activeGroup
                           ? LANDMARK_CATEGORY_META[activeGroup.category].label
                           : 'Destinations'}
@@ -474,14 +474,14 @@ export function LocationConnectivitySection({
                       onClick={() => setExplorerCollapsed(true)}
                       aria-label="Collapse destination explorer"
                       title="Collapse panel to widen map"
-                      className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-sm text-ink-muted transition-colors hover:bg-[#F2EFE8] hover:text-[#1A3128]"
+                      className="inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-sm text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
                     >
                       <PanelRightClose className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
 
                   {/* Tour control bar with thin bronze progress hairline */}
-                  <div className="border-y border-[#E2DACB] py-2.5">
+                  <div className="border-y border-border py-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
                         {tour.mode === 'preview'
@@ -503,7 +503,7 @@ export function LocationConnectivitySection({
                             type="button"
                             onClick={tour.togglePlayPause}
                             aria-label={tour.isPlaying ? 'Pause guided map tour' : 'Play guided map tour'}
-                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-xs px-2 font-mono text-[9.5px] uppercase tracking-[0.1em] text-[#1A3128] transition-colors hover:bg-[#F2EFE8]"
+                            className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-xs px-2 font-mono text-[9.5px] uppercase tracking-[0.1em] text-ink transition-colors hover:bg-surface-muted"
                           >
                             {tour.isPlaying ? (
                               <>
@@ -522,15 +522,15 @@ export function LocationConnectivitySection({
                           type="button"
                           onClick={tour.nextDestination}
                           aria-label="Next destination"
-                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xs text-[#1A3128] transition-colors hover:bg-[#F2EFE8]"
+                          className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xs text-ink transition-colors hover:bg-surface-muted"
                         >
                           <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
-                    <div className="mt-2 h-[1.5px] w-full overflow-hidden bg-[#EAE3D5]">
+                    <div className="mt-2 h-[1.5px] w-full overflow-hidden bg-border">
                       <div
-                        className="h-full origin-left bg-[#7B5822]"
+                        className="h-full origin-left bg-accent"
                         style={{
                           transform: `scaleX(${tour.isEffectivePlaying ? tour.progress : 1})`,
                           opacity: tour.isEffectivePlaying ? 1 : 0.3,
@@ -540,7 +540,7 @@ export function LocationConnectivitySection({
                   </div>
 
                   {/* Clean typographic destination list for selected category */}
-                  <ul className="divide-y divide-[#E5DEC9]" aria-label="Category destinations">
+                  <ul className="divide-y divide-border" aria-label="Category destinations">
                     {(activeGroup?.items ?? []).map((lm) => {
                       const isActive = lm.id === activeLandmarkId;
                       const isHovered = lm.id === tour.hoveredLandmarkId;
@@ -556,21 +556,21 @@ export function LocationConnectivitySection({
                             aria-pressed={lm.id === tour.lockedLandmarkId}
                             className={`relative block w-full cursor-pointer py-4 pl-3.5 pr-2 text-left transition-colors ${
                               isActive
-                                ? 'bg-[#F2EFE8]/85 text-[#1A3128]'
+                                ? 'bg-surface-muted text-ink'
                                 : isHovered
-                                  ? 'bg-[#F2EFE8]/50 text-[#1A3128]'
-                                  : 'text-ink-secondary hover:bg-[#F2EFE8]/45 hover:text-[#1A3128]'
+                                  ? 'bg-surface-muted/70 text-ink'
+                                  : 'text-ink-secondary hover:bg-surface-muted/60 hover:text-ink'
                             }`}
                           >
                             {isActive ? (
                               <span
-                                className="absolute inset-y-2 left-0 w-[2px] bg-[#7B5822]"
+                                className="absolute inset-y-2 left-0 w-[2px] bg-accent"
                                 aria-hidden="true"
                               />
                             ) : null}
 
                             <div className="flex items-start justify-between gap-2">
-                              <span className="font-display text-[19px] font-medium leading-snug text-[#1A3128]">
+                              <span className="font-display text-[19px] font-medium leading-snug text-ink">
                                 {lm.name}
                               </span>
                             </div>
@@ -579,16 +579,16 @@ export function LocationConnectivitySection({
                               {typeof lm.driveTimeMinutes === 'number' ? (
                                 <span
                                   className={`inline-flex items-center gap-1 ${
-                                    isActive ? 'font-semibold text-[#1A3128]' : ''
+                                    isActive ? 'font-semibold text-ink' : ''
                                   }`}
                                 >
-                                  <Clock className="h-3 w-3 text-[#7B5822]" aria-hidden="true" />
+                                  <Clock className="h-3 w-3 text-accent" aria-hidden="true" />
                                   ~{lm.driveTimeMinutes} min
                                 </span>
                               ) : null}
                               {typeof lm.distanceKm === 'number' ? (
                                 <span className="inline-flex items-center gap-1">
-                                  <Navigation className="h-2.5 w-2.5 text-[#7B5822]" aria-hidden="true" />
+                                  <Navigation className="h-2.5 w-2.5 text-accent" aria-hidden="true" />
                                   {lm.distanceKm.toFixed(1)} km
                                 </span>
                               ) : null}
@@ -617,7 +617,7 @@ export function LocationConnectivitySection({
             </aside>
 
             {/* Mobile Collapsible Bottom Destination Drawer (< lg) */}
-            <div className="border-t border-[#E2DACB] lg:hidden">
+            <div className="border-t border-border lg:hidden">
               <button
                 type="button"
                 onClick={() => setMobileDrawerOpen((o) => !o)}
@@ -625,14 +625,14 @@ export function LocationConnectivitySection({
                 className="flex w-full cursor-pointer items-center justify-between py-3.5 text-left"
               >
                 <div>
-                  <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-[#7B5822]">
+                  <span className="font-mono text-[9.5px] uppercase tracking-[0.14em] text-accent">
                     {activeGroup ? LANDMARK_CATEGORY_META[activeGroup.category].label : 'Destinations'}
                   </span>
-                  <p className="font-display text-xl font-medium text-[#1A3128]">
+                  <p className="font-display text-xl font-medium text-ink">
                     {activeGroup ? `${activeGroup.items.length} Destinations` : 'Explore'}
                   </p>
                 </div>
-                <span className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-[#DDD4C2] text-[#1A3128]">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-sm border border-border-strong text-ink">
                   {mobileDrawerOpen ? (
                     <ChevronDown className="h-4 w-4" aria-hidden="true" />
                   ) : (
@@ -648,7 +648,7 @@ export function LocationConnectivitySection({
                     animate={{ opacity: 1, height: 'auto' }}
                     exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
                     transition={{ duration: 0.25, ease: MOTION_EASE.editorial }}
-                    className="divide-y divide-[#E5DEC9] overflow-hidden border-t border-[#E5DEC9]"
+                    className="divide-y divide-border overflow-hidden border-t border-border"
                   >
                     {(activeGroup?.items ?? []).map((lm) => {
                       const isActive = lm.id === activeLandmarkId;
@@ -658,11 +658,11 @@ export function LocationConnectivitySection({
                             type="button"
                             onClick={() => tour.selectLandmark(lm)}
                             className={`flex w-full cursor-pointer items-center justify-between gap-3 py-3.5 pl-3 pr-1 text-left ${
-                              isActive ? 'border-l-2 border-[#7B5822] bg-[#F2EFE8]' : ''
+                              isActive ? 'border-l-2 border-accent bg-surface-muted' : ''
                             }`}
                           >
                             <div className="min-w-0">
-                              <p className="truncate font-display text-lg font-medium text-[#1A3128]">
+                              <p className="truncate font-display text-lg font-medium text-ink">
                                 {lm.name}
                               </p>
                               {isActive && lm.description ? (
@@ -673,7 +673,7 @@ export function LocationConnectivitySection({
                             </div>
                             <div className="shrink-0 text-right font-mono text-[10px] tabular-nums text-ink-muted">
                               {typeof lm.driveTimeMinutes === 'number' ? (
-                                <p className="font-semibold text-[#1A3128]">~{lm.driveTimeMinutes} min</p>
+                                <p className="font-semibold text-ink">~{lm.driveTimeMinutes} min</p>
                               ) : null}
                               {typeof lm.distanceKm === 'number' ? <p>{lm.distanceKm.toFixed(1)} km</p> : null}
                             </div>
@@ -689,10 +689,10 @@ export function LocationConnectivitySection({
 
           {/* C. Bottom "At a Glance" Travel Highlights Strip (real project data only) */}
           {atAGlanceItems.length > 0 ? (
-            <div className="mt-12 border-y border-[#E2DACB] py-6 sm:py-7">
+            <div className="mt-12 border-y border-border py-6 sm:py-7">
               <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-10">
                 <div className="shrink-0">
-                  <p className="font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-[#7B5822]">
+                  <p className="font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-accent">
                     At a Glance
                   </p>
                 </div>
@@ -708,9 +708,9 @@ export function LocationConnectivitySection({
                           if (explorerCollapsed) setExplorerCollapsed(false);
                           tour.selectLandmark(lm);
                         }}
-                        className="group cursor-pointer border-l border-[#DCD3C4] pl-4 text-left transition-colors hover:border-[#7B5822]"
+                        className="group cursor-pointer border-l border-[#DCD3C4] pl-4 text-left transition-colors hover:border-accent"
                       >
-                        <p className="font-display text-2xl font-medium tabular-nums text-[#1A3128] transition-colors group-hover:text-[#7B5822] sm:text-[28px]">
+                        <p className="font-display text-2xl font-medium tabular-nums text-ink transition-colors group-hover:text-accent sm:text-[28px]">
                           {typeof lm.driveTimeMinutes === 'number'
                             ? `~${lm.driveTimeMinutes} min`
                             : typeof lm.distanceKm === 'number'
@@ -719,7 +719,7 @@ export function LocationConnectivitySection({
                         </p>
                         <p
                           className={`mt-1 line-clamp-1 font-mono text-[10px] uppercase tracking-[0.09em] ${
-                            isSelected ? 'font-semibold text-[#7B5822]' : 'text-ink-muted'
+                            isSelected ? 'font-semibold text-accent' : 'text-ink-muted'
                           }`}
                         >
                           {lm.name.replace(/\s*\(Demo\)\s*/i, '').trim()}

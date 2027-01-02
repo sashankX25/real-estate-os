@@ -18,6 +18,7 @@ export interface CorporateHeaderProps {
   readonly ctaLabel?: string;
   readonly ctaHref?: string;
   readonly headerBg?: string;
+  readonly heroIsLight?: boolean;
 }
 
 export function CorporateHeader({
@@ -27,6 +28,7 @@ export function CorporateHeader({
   ctaLabel = 'Enquire',
   ctaHref = ROUTES.corporate.enquire,
   headerBg,
+  heroIsLight = false,
 }: CorporateHeaderProps) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -55,7 +57,7 @@ export function CorporateHeader({
     };
   }, [menuOpen]);
 
-  const solid = scrolled || menuOpen;
+  const solid = scrolled || menuOpen || heroIsLight;
   const isMeraki = brandName.toLowerCase().includes('meraki');
   const normHeaderBg = normalizeHexColor(headerBg);
   const headerIsDark = solid && normHeaderBg ? isDarkSurface(normHeaderBg) : !solid;

@@ -63,13 +63,15 @@ export function SpecificationsSection({ specifications }: SpecificationsSectionP
                 aria-selected={selectedLayer === 'all'}
                 onClick={() => setSelectedLayer('all')}
                 className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-xs px-3 py-2 text-xs font-medium uppercase tracking-[0.09em] transition-colors ${
-                  selectedLayer === 'all' ? 'text-ink-inverse' : 'text-ink-secondary hover:text-ink'
+                  selectedLayer === 'all'
+                    ? 'text-[var(--re-cta-ink)]'
+                    : 'text-ink-secondary hover:text-ink'
                 }`}
               >
                 {selectedLayer === 'all' ? (
                   <motion.span
                     layoutId={reducedMotion ? undefined : 'spec-tab-pill'}
-                    className="absolute inset-0 rounded-xs bg-brand"
+                    className="absolute inset-0 rounded-xs bg-[var(--re-cta-bg)]"
                     transition={{ type: 'spring', stiffness: 360, damping: 32 }}
                   />
                 ) : null}
@@ -86,13 +88,13 @@ export function SpecificationsSection({ specifications }: SpecificationsSectionP
                     aria-selected={active}
                     onClick={() => setSelectedLayer(layer)}
                     className={`relative shrink-0 cursor-pointer whitespace-nowrap rounded-xs px-3 py-2 text-xs font-medium uppercase tracking-[0.09em] transition-colors ${
-                      active ? 'text-ink-inverse' : 'text-ink-secondary hover:text-ink'
+                      active ? 'text-[var(--re-cta-ink)]' : 'text-ink-secondary hover:text-ink'
                     }`}
                   >
                     {active ? (
                       <motion.span
                         layoutId={reducedMotion ? undefined : 'spec-tab-pill'}
-                        className="absolute inset-0 rounded-xs bg-brand"
+                        className="absolute inset-0 rounded-xs bg-[var(--re-cta-bg)]"
                         transition={{ type: 'spring', stiffness: 360, damping: 32 }}
                       />
                     ) : null}

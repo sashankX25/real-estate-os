@@ -26,7 +26,7 @@ import { DEFAULT_PUBLIC_COMPANY } from '@/data/homepageDefaults';
 import { useDocumentMeta } from '@/hooks';
 import { AppShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
-import { getSectionThemeStyle, normalizeHexColor } from '@/lib/theme/colorTheme';
+import { getSectionSurfaceTone, getSectionThemeStyle, normalizeHexColor } from '@/lib/theme/colorTheme';
 import type {
   CompanyProfile,
   ConnectivityStudioDocument,
@@ -381,7 +381,12 @@ export function ProjectMicrositePage({
     const style = getSectionThemeStyle(hex);
     if (!style) return node;
     return (
-      <div key={key} className="re-themed-section" style={style}>
+      <div
+        key={key}
+        className="re-themed-section"
+        data-surface={getSectionSurfaceTone(hex)}
+        style={style}
+      >
         {node}
       </div>
     );

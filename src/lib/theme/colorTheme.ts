@@ -109,10 +109,40 @@ export function evaluateSurfaceContrast(hex: string): ContrastStatus {
   };
 }
 
+/** Returns 'dark' or 'light' for a valid HEX colour, or undefined when unset/invalid. */
+export function getSectionSurfaceTone(hex?: string | null): 'dark' | 'light' | undefined {
+  const norm = normalizeHexColor(hex);
+  if (!norm) return undefined;
+  return isDarkSurface(norm) ? 'dark' : 'light';
+}
+
+/**
+ * Guaranteed on-dark foreground variables for photographic hero/overlay surfaces
+ * and dark scrims so an ancestor light `global` theme never flips hero text dark.
+ */
+export function getOnDarkMediaStyle(): CSSProperties {
+  return {
+    color: '#faf8f4',
+    '--re-ink': '#faf8f4',
+    '--re-ink-secondary': '#e3e8e3',
+    '--re-ink-muted': '#cfd6cf',
+    '--re-ink-inverse': '#faf8f4',
+    '--re-ink-inverse-muted': '#dce2dc',
+    '--re-accent-soft': '#f0e8da',
+    '--re-border-inverse': 'rgba(250, 248, 244, 0.28)',
+    '--re-cta-bg': '#faf8f4',
+    '--re-cta-ink': '#15251f',
+  } as CSSProperties;
+}
+
 /**
  * Computes inline background + scoped CSS custom properties for a section wrapper
  * ONLY when a valid custom HEX override is configured. Returns undefined when unset
  * so existing design-system tokens remain completely intact.
+ *
+ * IMPORTANT: Light-surface themes MUST NEVER override `--re-ink-inverse` or
+ * `--re-border-inverse` to dark colours, because descendants such as transparent
+ * headers, photo heroes, image overlay cards, and dark footers inherit them.
  */
 export function getSectionThemeStyle(hex?: string | null): CSSProperties | undefined {
   const norm = normalizeHexColor(hex);
@@ -126,16 +156,23 @@ export function getSectionThemeStyle(hex?: string | null): CSSProperties | undef
       '--re-canvas': norm,
       '--re-surface': 'rgba(250, 248, 244, 0.08)',
       '--re-surface-muted': 'rgba(250, 248, 244, 0.05)',
-      '--re-surface-elevated': 'rgba(250, 248, 244, 0.09)',
+      '--re-surface-elevated': 'rgba(250, 248, 244, 0.1)',
       '--re-ink': '#faf8f4',
       '--re-ink-secondary': '#dce2dc',
       '--re-ink-muted': '#c4cec5',
       '--re-ink-inverse': '#faf8f4',
-      '--re-ink-inverse-muted': '#d0d6d0',
+      '--re-ink-inverse-muted': '#d4dad4',
       '--re-accent': '#e0a07d',
-      '--re-border': 'rgba(250, 248, 244, 0.2)',
-      '--re-border-strong': 'rgba(250, 248, 244, 0.34)',
-      '--re-border-inverse': 'rgba(250, 248, 244, 0.24)',
+      '--re-accent-hover': '#ecc0a5',
+      '--re-accent-soft': 'rgba(224, 160, 125, 0.18)',
+      '--re-brand-soft': 'rgba(250, 248, 244, 0.12)',
+      '--re-cta-bg': '#faf8f4',
+      '--re-cta-ink': '#15251f',
+      '--re-status-neutral': '#e2e6e1',
+      '--re-status-neutral-bg': 'rgba(250, 248, 244, 0.12)',
+      '--re-border': 'rgba(250, 248, 244, 0.22)',
+      '--re-border-strong': 'rgba(250, 248, 244, 0.36)',
+      '--re-border-inverse': 'rgba(250, 248, 244, 0.26)',
     } as CSSProperties;
   }
   return {
@@ -149,12 +186,16 @@ export function getSectionThemeStyle(hex?: string | null): CSSProperties | undef
     '--re-ink': '#1a1c1a',
     '--re-ink-secondary': '#3e4640',
     '--re-ink-muted': '#535b54',
-    '--re-ink-inverse': '#1a1c1a',
-    '--re-ink-inverse-muted': '#3e4640',
     '--re-accent': '#7b5822',
+    '--re-accent-hover': '#634519',
+    '--re-accent-soft': '#f0e8da',
+    '--re-brand-soft': '#e6ece9',
+    '--re-cta-bg': '#1a3128',
+    '--re-cta-ink': '#faf8f4',
+    '--re-status-neutral': '#4b534d',
+    '--re-status-neutral-bg': '#eceae4',
     '--re-border': 'rgba(26, 28, 26, 0.14)',
     '--re-border-strong': 'rgba(26, 28, 26, 0.28)',
-    '--re-border-inverse': 'rgba(26, 28, 26, 0.2)',
   } as CSSProperties;
 }
 
