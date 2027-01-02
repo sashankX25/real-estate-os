@@ -86,9 +86,10 @@ export const DEFAULT_FOUNDER_CONFIG: FounderPageConfig = {
 /** Strictly disabled and empty by default — never seed fake customer testimonials. */
 export const DEFAULT_TESTIMONIALS_CONFIG: TestimonialsSectionConfig = {
   enabled: false,
-  eyebrow: 'Client Experiences',
-  headline: 'Perspectives from those we advise.',
-  description: '',
+  eyebrow: 'VOICES OF MERAKI',
+  headline: 'Every space leaves a story.',
+  description:
+    'The experiences, trust and perspectives of the people who have been part of our journey.',
   items: [],
 };
 

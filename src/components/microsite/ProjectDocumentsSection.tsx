@@ -29,7 +29,6 @@ export function ProjectDocumentsSection({
   projectId,
   projectName,
   documents,
-  isDemoData = false,
 }: ProjectDocumentsSectionProps) {
   const [activeDoc, setActiveDoc] = useState<ProjectDocument | null>(null);
   const [freeNotice, setFreeNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
@@ -77,7 +76,6 @@ export function ProjectDocumentsSection({
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
                 Project Dossier &amp; Downloads
               </p>
-              {isDemoData ? <Badge tone="neutral">Illustrative</Badge> : null}
             </div>
             <h2 className="mt-2 font-display text-3xl font-medium text-ink sm:text-4xl">
               Brochures, plans &amp; schedules.

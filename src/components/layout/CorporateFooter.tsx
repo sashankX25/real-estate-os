@@ -65,14 +65,6 @@ export function CorporateFooter({
             <p className="mt-5 max-w-sm text-sm leading-relaxed text-ink-inverse-muted">
               {displayIntro}
             </p>
-
-            {company.isDemoData === true ? (
-              <div className="mt-6">
-                <span className="inline-flex items-center rounded-sm border border-ink-inverse/20 bg-ink-inverse/5 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-inverse-muted">
-                  Illustrative Preview
-                </span>
-              </div>
-            ) : null}
           </div>
 
           {/* Navigation column */}

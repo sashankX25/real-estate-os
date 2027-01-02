@@ -278,7 +278,6 @@ export function ProjectMicrositePage({
       introduction: project.overviewParagraphs?.[0] ?? project.summary,
       description: project.overviewParagraphs?.[1],
       locationLabel: project.locationLabel,
-      demoLabel: project.isDemoData ? 'Illustrative Project' : undefined,
       highlights: project.highlights,
       stats: project.stats,
       cta: { label: project.heroCtaLabel || 'Enquire Now', href: '#enquire' },

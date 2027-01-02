@@ -399,7 +399,7 @@ export function ConnectivityArtworkLayer({
           letterSpacing="0.1em"
           fontFamily="JetBrains Mono, ui-monospace, monospace"
         >
-          ILLUSTRATIVE · NOT TO SCALE
+          SCHEMATIC · NOT TO SCALE
         </text>
       </g>
     </g>

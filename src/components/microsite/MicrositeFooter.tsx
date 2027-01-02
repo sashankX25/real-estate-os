@@ -40,13 +40,6 @@ export function MicrositeFooter({ project, company, navItems, footerBg }: Micros
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-ink-inverse-muted">
               {project.subtitle}
             </p>
-            <div className="mt-5 flex flex-wrap gap-2">
-              {project.isDemoData === true ? (
-                <span className="inline-flex items-center rounded-sm border border-ink-inverse/20 bg-ink-inverse/5 px-2.5 py-1 font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink-inverse-muted">
-                  Illustrative Project
-                </span>
-              ) : null}
-            </div>
           </div>
 
           <div className="min-w-0 md:col-span-3">
@@ -117,11 +110,6 @@ export function MicrositeFooter({ project, company, navItems, footerBg }: Micros
           <p>
             © {year} {project.name} · {company.brandName}
           </p>
-          {project.isDemoData ? (
-            <p className="font-mono text-[11px]">
-              Illustrative project presentation — details are representative and not a formal offering.
-            </p>
-          ) : null}
         </div>
       </Container>
     </footer>

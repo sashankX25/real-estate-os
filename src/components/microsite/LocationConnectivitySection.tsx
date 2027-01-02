@@ -271,11 +271,6 @@ export function LocationConnectivitySection({
                 <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-accent">
                   Connectivity
                 </p>
-                {mapConfig.isDemoData ? (
-                  <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
-                    · Illustrative
-                  </span>
-                ) : null}
               </div>
               <h2 className="mt-4 font-display text-[38px] font-medium leading-[1.06] tracking-[-0.02em] text-ink sm:text-[48px] lg:text-[52px]">
                 A Strategically Connected Address
@@ -429,13 +424,13 @@ export function LocationConnectivitySection({
                   role="note"
                   className="mt-2.5 font-mono text-[10px] leading-relaxed text-ink-muted"
                 >
-                  Illustrative regional map displayed · Not to scale.
+                  Schematic regional map displayed · Not to scale.
                 </p>
               ) : null}
               <p className="mt-2.5 font-mono text-[10px] leading-relaxed text-ink-muted">
                 Explore key destinations and travel connections from{' '}
                 <strong className="font-semibold text-ink">{mapConfig.projectLabel}</strong>.
-                Illustrative location map · Not to scale. Travel times are approximate.
+                Location map · Not to scale. Travel times are approximate.
               </p>
             </div>
 
@@ -700,9 +695,6 @@ export function LocationConnectivitySection({
                   <p className="font-mono text-[10px] font-medium uppercase tracking-[0.2em] text-[#7B5822]">
                     At a Glance
                   </p>
-                  {mapConfig.isDemoData ? (
-                    <p className="mt-0.5 font-mono text-[9.5px] text-ink-muted">Illustrative</p>
-                  ) : null}
                 </div>
 
                 <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">

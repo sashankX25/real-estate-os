@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin, X } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { LayeredImageCarousel } from '@/components/ui/LayeredImageCarousel';
 import { Section } from '@/components/ui/Section';
@@ -26,7 +25,6 @@ function formatStat(value: number, stat: ProjectStatItem): string {
 
 export function ProjectHighlightsSection({
   data,
-  isDemoData,
   sectionId = 'overview',
 }: ProjectHighlightsSectionProps) {
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -150,9 +148,6 @@ export function ProjectHighlightsSection({
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
                 {data.eyebrow}
               </p>
-              {isDemoData && data.demoLabel ? (
-                <Badge tone="neutral">{data.demoLabel}</Badge>
-              ) : null}
             </div>
 
             <h2

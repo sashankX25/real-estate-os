@@ -102,7 +102,7 @@ export function AdminHomepagePage() {
         );
       } else if (compRes.company.isDemoData === true) {
         setCompanyWarning(
-          'The current Company Profile is marked as illustrative demo data, which displays an "Illustrative Preview" badge in the corporate footer. Update and publish Company Settings with verified details.',
+          'Company Profile details require verification. Review and publish Company Settings with official Meraki contact information.',
         );
       } else {
         setCompanyWarning(null);

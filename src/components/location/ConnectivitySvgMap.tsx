@@ -21,7 +21,6 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import {
   LANDMARK_CATEGORY_META,
   resolveLandmarkPosition,
@@ -118,7 +117,6 @@ export function ConnectivitySvgMap({
   onUnlockAndResume,
   isFullscreen = false,
   onToggleFullscreen,
-  isDemoData = true,
   replayKey = 0,
   variant = 'default',
   hideDock = false,
@@ -318,10 +316,6 @@ export function ConnectivitySvgMap({
                   <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
                   Verified
                 </span>
-              ) : isDemoData ? (
-                <Badge tone="neutral" className="py-0 text-[9px]">
-                  Illustrative
-                </Badge>
               ) : null}
             </div>
             <h3 className="mt-0.5 font-display text-[22px] font-medium leading-tight text-ink">
@@ -405,12 +399,10 @@ export function ConnectivitySvgMap({
             aria-hidden="true"
           />
           <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-[#1A3128] sm:hidden">
-            {mapConfig.artworkUrl ? 'Location Map' : 'Illustrative Map'}
+            Location Map
           </span>
           <span className="hidden font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-[#1A3128]/90 sm:inline">
-            {mapConfig.artworkUrl
-              ? 'Illustrative Location Map · Not to Scale'
-              : 'Illustrative Map · Not to Scale'}
+            Location Map · Not to Scale
           </span>
         </div>
 

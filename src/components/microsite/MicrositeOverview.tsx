@@ -92,11 +92,6 @@ export function MicrositeOverview({ project }: MicrositeOverviewProps) {
                     <span className="font-semibold text-ink">{reg.label}:</span> {reg.reraNumber}
                   </p>
                 ))}
-                {project.isDemoData ? (
-                  <p className="mt-1 text-[11px] text-ink-muted">
-                    Illustrative reference only — not an active regulatory filing.
-                  </p>
-                ) : null}
               </div>
             ) : null}
           </div>

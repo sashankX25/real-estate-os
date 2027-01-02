@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Download, Minus, Plus, RotateCcw } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
 import { getMarkerCategoryKey, getMarkerCategoryMeta } from '@/data/masterplan';
@@ -112,7 +111,6 @@ export function MasterplanViewer({ config, embedded = false }: MasterplanViewerP
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
               Interactive Masterplan
             </p>
-            {config.isDemoData ? <Badge tone="neutral">Illustrative Layout</Badge> : null}
           </div>
           <h2 className="mt-3 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
             {config.title}

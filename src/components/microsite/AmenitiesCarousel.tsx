@@ -45,7 +45,6 @@ function easeOutCubic(t: number): number {
 export function AmenitiesCarousel({
   amenities,
   sectionCopy,
-  isDemoData = false,
 }: AmenitiesCarouselProps) {
   const reducedMotion = useReducedMotion();
 
@@ -344,11 +343,6 @@ export function AmenitiesCarousel({
               <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-accent">
                 {eyebrow}
               </p>
-              {isDemoData ? (
-                <span className="font-mono text-[9.5px] uppercase tracking-[0.12em] text-ink-muted">
-                  · Illustrative
-                </span>
-              ) : null}
             </div>
 
             <h2 className="mt-5 font-display text-[36px] font-medium leading-[1.06] tracking-[-0.02em] text-ink sm:text-[44px] xl:text-[50px]">

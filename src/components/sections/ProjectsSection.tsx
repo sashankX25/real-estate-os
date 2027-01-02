@@ -116,9 +116,6 @@ export function ProjectsSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
-            {projects.some((p) => p.isDemoData) ? (
-              <Badge tone="neutral">Illustrative Portfolio</Badge>
-            ) : null}
             <div className="flex items-center gap-1.5">
               <button
                 type="button"

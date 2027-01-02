@@ -130,7 +130,6 @@ export const DEMO_FLAGSHIP_PROJECT: ProjectRecord = {
     description:
       'All highlights, measurements, and visual plates are presented for illustrative review.',
     locationLabel: 'East Green Corridor',
-    demoLabel: 'Illustrative Project',
     highlights: [
       { id: 'sg-hl1', label: 'Plot Formats', value: '1,200–2,400 sq.ft' },
       { id: 'sg-hl2', label: 'Green Cover', value: '44% Open Canopy' },

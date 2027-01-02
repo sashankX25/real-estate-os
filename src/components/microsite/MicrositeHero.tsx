@@ -84,14 +84,6 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
               className="flex flex-wrap items-center gap-2.5"
             >
               <Badge tone={status.tone}>{status.label}</Badge>
-              {project.isDemoData ? (
-                <Badge
-                  tone="neutral"
-                  className="border-ink-inverse/35 bg-surface-deep/55 text-ink-inverse/90 backdrop-blur-xs"
-                >
-                  Illustrative Project
-                </Badge>
-              ) : null}
             </motion.div>
 
             <motion.h1
