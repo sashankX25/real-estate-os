@@ -10,6 +10,7 @@ import {
   Loader2,
   LogOut,
   Menu,
+  Palette,
   Settings,
   X,
 } from 'lucide-react';
@@ -25,8 +26,9 @@ export interface AdminLayoutProps {
 
 const ADMIN_NAV = [
   { to: ROUTES.admin.root, label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: ROUTES.admin.homepage, label: 'Homepage', icon: LayoutTemplate, end: false },
   { to: ROUTES.admin.projects, label: 'Projects', icon: FolderKanban, end: false },
+  { to: ROUTES.admin.homepage, label: 'Homepage Management', icon: LayoutTemplate, end: false },
+  { to: ROUTES.admin.themes, label: 'Appearance & Themes', icon: Palette, end: false },
   { to: ROUTES.admin.enquiries, label: 'Enquiries', icon: Inbox, end: false },
   { to: ROUTES.admin.media, label: 'Media Library', icon: ImageIcon, end: false },
   { to: ROUTES.admin.settings, label: 'Company Settings', icon: Settings, end: false },

@@ -4,6 +4,7 @@ import { MerakiEmblem, MerakiLogo } from '@/components/brand/MerakiLogo';
 import { Container } from '@/components/ui/Container';
 import { Divider } from '@/components/ui/Divider';
 import { ROUTES } from '@/config/routes';
+import { getSectionThemeStyle, isDarkSurface, normalizeHexColor } from '@/lib/theme/colorTheme';
 import type { MicrositeNavLink } from './MicrositeHeader';
 import type { CompanyProfile, ProjectRecord } from '@/types';
 
@@ -11,20 +12,26 @@ export interface MicrositeFooterProps {
   readonly project: ProjectRecord;
   readonly company: CompanyProfile;
   readonly navItems: readonly MicrositeNavLink[];
+  readonly footerBg?: string;
 }
 
-export function MicrositeFooter({ project, company, navItems }: MicrositeFooterProps) {
+export function MicrositeFooter({ project, company, navItems, footerBg }: MicrositeFooterProps) {
   const year = new Date().getFullYear();
   const isMeraki = company.brandName.toLowerCase().includes('meraki');
+  const normFooterBg = normalizeHexColor(footerBg);
+  const isDark = normFooterBg ? isDarkSurface(normFooterBg) : true;
 
   return (
-    <footer className="overflow-x-clip bg-surface-deep text-ink-inverse">
+    <footer
+      style={getSectionThemeStyle(normFooterBg)}
+      className="overflow-x-clip bg-surface-deep text-ink-inverse"
+    >
       <Container className="py-16 sm:py-20">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
           <div className="min-w-0 md:col-span-5">
             <a href="#top" className="inline-flex max-w-full items-center gap-3 text-ink-inverse">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-sm border border-ink-inverse/20 bg-ink-inverse/5">
-                <MerakiEmblem tone="dark" className="h-6 w-6" />
+                <MerakiEmblem tone={isDark ? 'dark' : 'light'} className="h-6 w-6" />
               </span>
               <span className="break-words font-display text-2xl font-semibold tracking-[0.01em]">
                 {project.name}
@@ -76,7 +83,7 @@ export function MicrositeFooter({ project, company, navItems }: MicrositeFooterP
               {company.logo?.url || isMeraki ? (
                 <MerakiLogo
                   variant="horizontal"
-                  tone="dark"
+                  tone={isDark ? 'dark' : 'light'}
                   customLogoUrl={company.logo?.url}
                   brandName={company.brandName}
                   className="max-w-full origin-left md:scale-[0.88] lg:scale-100"

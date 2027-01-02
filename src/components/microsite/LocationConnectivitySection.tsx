@@ -258,7 +258,7 @@ export function LocationConnectivitySection({
   return (
     <section
       id="location"
-      className="relative scroll-mt-16 border-t border-[#E6DFD1] bg-[#FAF8F4] py-20 sm:py-24 lg:py-28"
+      className="relative scroll-mt-16 border-t border-border bg-canvas py-20 sm:py-24 lg:py-28"
       aria-label="Location and connectivity"
     >
       <Container width="full">
@@ -267,8 +267,8 @@ export function LocationConnectivitySection({
           <div className="flex flex-col gap-5 pb-10 lg:flex-row lg:items-end lg:justify-between lg:pb-12">
             <div className="max-w-2xl">
               <div className="flex flex-wrap items-center gap-3">
-                <span className="h-px w-8 bg-[#7B5822]" aria-hidden="true" />
-                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#7B5822]">
+                <span className="h-px w-8 bg-accent" aria-hidden="true" />
+                <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-accent">
                   Connectivity
                 </p>
                 {mapConfig.isDemoData ? (
@@ -277,7 +277,7 @@ export function LocationConnectivitySection({
                   </span>
                 ) : null}
               </div>
-              <h2 className="mt-4 font-display text-[38px] font-medium leading-[1.06] tracking-[-0.02em] text-[#1A3128] sm:text-[48px] lg:text-[52px]">
+              <h2 className="mt-4 font-display text-[38px] font-medium leading-[1.06] tracking-[-0.02em] text-ink sm:text-[48px] lg:text-[52px]">
                 A Strategically Connected Address
               </h2>
               <p className="mt-3.5 max-w-xl text-[15px] leading-[1.7] text-ink-secondary">
@@ -286,14 +286,14 @@ export function LocationConnectivitySection({
             </div>
 
             {location.addressLine ? (
-              <p className="inline-flex max-w-xs items-start gap-2 border-l border-[#7B5822]/40 pl-3.5 font-mono text-[10.5px] leading-relaxed text-ink-muted">
-                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#7B5822]" aria-hidden="true" />
+              <p className="inline-flex max-w-xs items-start gap-2 border-l border-accent/40 pl-3.5 font-mono text-[10.5px] leading-relaxed text-ink-muted">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
                 <span>{location.addressLine}</span>
               </p>
             ) : null}
           </div>
 
-          <div className="h-px w-full bg-[#E2DACB]" aria-hidden="true" />
+          <div className="h-px w-full bg-border" aria-hidden="true" />
 
           {/* Mobile Horizontal Category Chips (< lg) */}
           <div

@@ -40,7 +40,7 @@ export default async function handler(req) {
     try {
       const [hpRows, projRows] = await Promise.all([
         restRequest(db.config, 'company_settings', {
-          query: 'select=updated_at,published_at&id=eq.homepage-meraki&limit=1',
+          query: 'select=updated_at,published_at,published_payload&id=eq.homepage-meraki&limit=1',
         }),
         restRequest(db.config, 'projects', {
           query:
@@ -50,6 +50,16 @@ export default async function handler(req) {
       const hp = Array.isArray(hpRows) ? hpRows[0] : null;
       const hpTs = hp?.published_at || hp?.updated_at;
       if (hpTs) homeLastMod = String(hpTs).split('T')[0];
+
+      const founder = hp?.published_payload?.founder;
+      if (founder && founder.enabled === true && String(founder.fullName || '').trim()) {
+        urls.push({
+          loc: `${origin}/founder`,
+          lastmod: homeLastMod,
+          changefreq: 'monthly',
+          priority: '0.7',
+        });
+      }
 
       const allowDemo = process.env.ALLOW_DEMO_PUBLIC === '1';
       const projects = Array.isArray(projRows) ? projRows : [];

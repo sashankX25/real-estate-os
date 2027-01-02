@@ -9,8 +9,10 @@ import {
   OverviewSection,
   ProjectsSection,
   StatsSection,
+  TestimonialsSection,
 } from '@/components/sections';
 import { Button, Container, Section } from '@/components/ui';
+import { ROUTES } from '@/config/routes';
 import {
   CORPORATE_NAV_ITEMS,
   HERO_CONTENT,
@@ -25,6 +27,7 @@ import {
 import { useDocumentMeta } from '@/hooks';
 import { CorporateShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
+import { getSectionThemeStyle } from '@/lib/theme/colorTheme';
 import type { CompanyProfile, HomepageConfig, HomepageSectionConfig, ProjectRecord } from '@/types';
 
 export interface CorporateHomePageProps {
@@ -169,15 +172,51 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
   }, [company, homepageConfig.contact]);
 
   const hero = homepageConfig.hero;
+  const themeSections = homepageConfig.corporateTheme.sections;
+  const showFounderNav = Boolean(
+    homepageConfig.founder.enabled &&
+      homepageConfig.founder.showInNav &&
+      homepageConfig.founder.fullName.trim(),
+  );
+
+  const navItems = useMemo(
+    () => [
+      ...CORPORATE_NAV_ITEMS,
+      ...(showFounderNav
+        ? [{ label: homepageConfig.founder.navLabel || 'Our Founder', href: ROUTES.founder }]
+        : []),
+    ],
+    [showFounderNav, homepageConfig.founder.navLabel],
+  );
+
+  const footerLinks = useMemo(() => {
+    const base = homepageConfig.footer.links;
+    if (!showFounderNav || base.some((l) => l.href === ROUTES.founder)) return base;
+    return [
+      ...base,
+      { label: homepageConfig.founder.navLabel || 'Our Founder', href: ROUTES.founder },
+    ];
+  }, [homepageConfig.footer.links, showFounderNav, homepageConfig.founder.navLabel]);
+
+  const wrapThemed = (key: string, hex: string | undefined, node: React.ReactNode) => {
+    const style = getSectionThemeStyle(hex);
+    if (!style) return <div key={key}>{node}</div>;
+    return (
+      <div key={key} className="re-themed-section" style={style}>
+        {node}
+      </div>
+    );
+  };
 
   const renderSection = (sec: HomepageSectionConfig) => {
     if (!sec.enabled) return null;
 
     switch (sec.id) {
       case 'overview':
-        return (
+        return wrapThemed(
+          'overview',
+          themeSections.overview,
           <OverviewSection
-            key="overview"
             eyebrow={sec.eyebrow || OVERVIEW_CONTENT.eyebrow}
             headline={sec.headline || OVERVIEW_CONTENT.headline}
             paragraphs={
@@ -200,39 +239,44 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
                   }
                 : OVERVIEW_CONTENT.image
             }
-          />
+          />,
         );
 
       case 'stats': {
         const activeStats = homepageConfig.stats.filter((s) => s.enabled !== false);
         if (activeStats.length === 0) return null;
-        return (
+        return wrapThemed(
+          'stats',
+          themeSections.stats,
           <StatsSection
-            key="stats"
             stats={activeStats}
             eyebrow={sec.eyebrow || 'Track Record'}
             badgeLabel={sec.headline || undefined}
-          />
+          />,
         );
       }
 
       case 'projects':
         if (!homepageConfig.featuredProjects.enabled) return null;
         if (loading) {
-          return (
-            <Section key="projects" id="projects" tone="canvas" spacing="default">
+          return wrapThemed(
+            'projects',
+            themeSections.projects,
+            <Section id="projects" tone="canvas" spacing="default">
               <Container>
                 <div className="flex items-center justify-center gap-2.5 py-16 font-mono text-xs uppercase tracking-[0.12em] text-ink-muted">
                   <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
                   Loading portfolio…
                 </div>
               </Container>
-            </Section>
+            </Section>,
           );
         }
         if (error) {
-          return (
-            <Section key="projects" id="projects" tone="canvas" spacing="default">
+          return wrapThemed(
+            'projects',
+            themeSections.projects,
+            <Section id="projects" tone="canvas" spacing="default">
               <Container width="narrow">
                 <div
                   role="alert"
@@ -257,12 +301,14 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
                   </Button>
                 </div>
               </Container>
-            </Section>
+            </Section>,
           );
         }
         if (displayProjects.length === 0) {
-          return (
-            <Section key="projects" id="projects" tone="canvas" spacing="default">
+          return wrapThemed(
+            'projects',
+            themeSections.projects,
+            <Section id="projects" tone="canvas" spacing="default">
               <Container width="narrow" className="text-center">
                 <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-accent">
                   Portfolio
@@ -275,16 +321,17 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
                   private previews.
                 </p>
               </Container>
-            </Section>
+            </Section>,
           );
         }
-        return (
+        return wrapThemed(
+          'projects',
+          themeSections.projects,
           <ProjectsSection
-            key="projects"
             projects={displayProjects}
             eyebrow={sec.eyebrow || 'Selected Portfolio'}
             headline={sec.headline || 'Developments curated for lasting value.'}
-          />
+          />,
         );
 
       case 'expertise': {
@@ -292,21 +339,23 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
           (item) => item.enabled !== false,
         );
         if (activeExpertise.length === 0) return null;
-        return (
+        return wrapThemed(
+          'expertise',
+          themeSections.expertise,
           <ExpertiseSection
-            key="expertise"
             items={activeExpertise}
             eyebrow={sec.eyebrow}
             headline={sec.headline}
             description={sec.description}
-          />
+          />,
         );
       }
 
       case 'showcase':
-        return (
+        return wrapThemed(
+          'showcase',
+          themeSections.showcase,
           <EditorialShowcaseSection
-            key="showcase"
             eyebrow={sec.eyebrow || SHOWCASE_CONTENT.eyebrow}
             headline={sec.headline || SHOWCASE_CONTENT.headline}
             body={sec.description || SHOWCASE_CONTENT.body}
@@ -330,20 +379,21 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
                 ? homepageConfig.showcaseHighlights
                 : SHOWCASE_CONTENT.highlights
             }
-          />
+          />,
         );
 
       case 'enquire':
-        return (
+        return wrapThemed(
+          'enquire',
+          themeSections.enquire,
           <EnquirySection
-            key="enquire"
             company={effectiveCompany}
             projects={publishedProjects}
             eyebrow={homepageConfig.contact.eyebrow || sec.eyebrow}
             headline={homepageConfig.contact.headline || sec.headline}
             description={homepageConfig.contact.description || sec.description}
             submitLabel={homepageConfig.contact.submitLabel}
-          />
+          />,
         );
 
       default:
@@ -354,10 +404,13 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
   return (
     <CorporateShell
       company={effectiveCompany}
-      navItems={CORPORATE_NAV_ITEMS}
+      navItems={navItems}
       footerIntro={homepageConfig.footer.introduction}
-      footerLinks={homepageConfig.footer.links}
+      footerLinks={footerLinks}
       footerCopyright={homepageConfig.footer.copyrightText}
+      pageBg={themeSections.global}
+      headerBg={themeSections.header}
+      footerBg={themeSections.footer}
     >
       {previewConfig && companyMissing ? (
         <div
@@ -369,19 +422,38 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
         </div>
       ) : null}
 
-      <HeroSection
-        eyebrow={hero.eyebrow || HERO_CONTENT.eyebrow}
-        headline={hero.headline || HERO_CONTENT.headline}
-        subheadline={hero.subheadline || HERO_CONTENT.subheadline}
-        primaryCta={hero.primaryCta}
-        secondaryCta={hero.secondaryCta}
-        image={hero.image?.url ? hero.image : HERO_CONTENT.image}
-        caption={hero.caption}
-        focalPoint={hero.focalPoint}
-        overlayOpacity={hero.overlayOpacity}
-      />
+      {wrapThemed(
+        'hero',
+        themeSections.hero,
+        <HeroSection
+          eyebrow={hero.eyebrow || HERO_CONTENT.eyebrow}
+          headline={hero.headline || HERO_CONTENT.headline}
+          subheadline={hero.subheadline || HERO_CONTENT.subheadline}
+          primaryCta={hero.primaryCta}
+          secondaryCta={hero.secondaryCta}
+          image={hero.image?.url ? hero.image : HERO_CONTENT.image}
+          caption={hero.caption}
+          focalPoint={hero.focalPoint}
+          overlayOpacity={hero.overlayOpacity}
+        />,
+      )}
 
       {homepageConfig.sections.map(renderSection)}
+
+      {/* Testimonials section — strictly the final content section immediately above Corporate Footer */}
+      {wrapThemed(
+        'testimonials',
+        themeSections.testimonials,
+        <TestimonialsSection
+          enabled={homepageConfig.testimonials.enabled}
+          eyebrow={homepageConfig.testimonials.eyebrow}
+          headline={homepageConfig.testimonials.headline}
+          description={homepageConfig.testimonials.description}
+          items={homepageConfig.testimonials.items}
+          backgroundColor={themeSections.testimonials}
+          requirePermissionFlag={Boolean(previewConfig)}
+        />,
+      )}
 
       {/* Optional Featured Project Popup — rendered strictly on corporate homepage (never microsites/admin) */}
       {!previewConfig && homepageConfig.featuredPopup.enabled ? (

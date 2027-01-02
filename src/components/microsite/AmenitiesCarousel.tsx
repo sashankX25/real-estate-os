@@ -332,7 +332,7 @@ export function AmenitiesCarousel({
         backgroundImage:
           'radial-gradient(64% 58% at 100% 0%, rgba(123, 88, 34, 0.05), transparent 72%)',
       }}
-      className="relative scroll-mt-16 border-t border-[#E6DFD1] bg-[#FAF8F4] py-20 sm:py-24 lg:py-28"
+      className="relative scroll-mt-16 border-t border-border bg-canvas py-20 sm:py-24 lg:py-28"
       aria-label="Project amenities"
     >
       <Container>
@@ -340,8 +340,8 @@ export function AmenitiesCarousel({
           {/* LEFT COLUMN — Static editorial content only */}
           <div ref={editorialRef} className="max-w-md">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="h-px w-8 bg-[#7B5822]" aria-hidden="true" />
-              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-[#7B5822]">
+              <span className="h-px w-8 bg-accent" aria-hidden="true" />
+              <p className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-accent">
                 {eyebrow}
               </p>
               {isDemoData ? (
@@ -368,7 +368,7 @@ export function AmenitiesCarousel({
             {ctaLabel && ctaHref ? (
               <a
                 href={ctaHref}
-                className="group mt-7 inline-flex items-center gap-2.5 border-b border-[#7B5822]/55 pb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-[#1A3128] transition-colors hover:border-[#1A3128] hover:text-[#7B5822]"
+                className="group mt-7 inline-flex items-center gap-2.5 border-b border-accent/65 pb-1.5 font-mono text-[11px] font-medium uppercase tracking-[0.14em] text-ink transition-colors hover:border-ink hover:text-accent"
               >
                 <span>{ctaLabel}</span>
                 <ArrowRight

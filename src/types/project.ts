@@ -11,10 +11,28 @@ export type ProjectCategory =
   | 'commercial'
   | 'mixed-use';
 
+export type MicrositeThemeSectionKey =
+  | 'global'
+  | 'header'
+  | 'hero'
+  | 'overview'
+  | 'stats'
+  | 'amenities'
+  | 'environment'
+  | 'specifications'
+  | 'gallery'
+  | 'location'
+  | 'masterplan'
+  | 'documents'
+  | 'enquire'
+  | 'footer';
+
 export interface ProjectTheme {
   readonly primaryColor?: string;
   readonly accentColor?: string;
   readonly surfaceColor?: string;
+  readonly presetId?: string;
+  readonly sectionBackgrounds?: Partial<Record<MicrositeThemeSectionKey, string>>;
 }
 
 export interface ProjectHighlight {

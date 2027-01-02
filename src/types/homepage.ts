@@ -124,6 +124,104 @@ export interface HomepageSeoConfig {
   readonly description: string;
 }
 
+export interface FounderMilestone {
+  readonly id: string;
+  readonly year: string;
+  readonly title: string;
+  readonly description: string;
+}
+
+export interface FounderSocialLink {
+  readonly label: string;
+  readonly url: string;
+}
+
+export interface FounderPageConfig {
+  readonly enabled: boolean;
+  readonly showInNav: boolean;
+  readonly navLabel: string;
+  readonly fullName: string;
+  readonly designation: string;
+  readonly headline: string;
+  readonly intro: string;
+  readonly portraitUrl: string;
+  readonly portraitAlt: string;
+  readonly portraitFocalPoint: string;
+  readonly shortBio: string;
+  readonly biographyParagraphs: readonly string[];
+  readonly journey: string;
+  readonly philosophy: string;
+  readonly vision: string;
+  readonly mission: string;
+  readonly personalMessage: string;
+  readonly milestones: readonly FounderMilestone[];
+  readonly ctaLabel: string;
+  readonly ctaHref: string;
+  readonly socialLinks: readonly FounderSocialLink[];
+  readonly seo: {
+    readonly title: string;
+    readonly description: string;
+    readonly ogImageUrl: string;
+    readonly canonicalUrl: string;
+  };
+}
+
+export interface TestimonialItem {
+  readonly id: string;
+  readonly quote: string;
+  readonly name: string;
+  readonly designation: string;
+  readonly organization?: string;
+  readonly projectContext?: string;
+  readonly portraitUrl?: string;
+  readonly portraitAlt?: string;
+  readonly featured?: boolean;
+  readonly approved: boolean;
+  readonly permissionConfirmed: boolean;
+  readonly published: boolean;
+  /** Admin-only verification/source reference. Stripped before public API responses. */
+  readonly sourceNote?: string;
+}
+
+export interface TestimonialsSectionConfig {
+  readonly enabled: boolean;
+  readonly eyebrow: string;
+  readonly headline: string;
+  readonly description: string;
+  readonly items: readonly TestimonialItem[];
+}
+
+export type CorporateThemeSectionKey =
+  | 'global'
+  | 'header'
+  | 'hero'
+  | 'overview'
+  | 'stats'
+  | 'projects'
+  | 'expertise'
+  | 'showcase'
+  | 'testimonials'
+  | 'enquire'
+  | 'footer';
+
+export type FounderThemeSectionKey =
+  | 'global'
+  | 'header'
+  | 'hero'
+  | 'profile'
+  | 'biography'
+  | 'journey'
+  | 'philosophy'
+  | 'milestones'
+  | 'message'
+  | 'enquire'
+  | 'footer';
+
+export interface PageThemeConfig<K extends string = string> {
+  readonly presetId?: string;
+  readonly sections: Partial<Record<K, string>>;
+}
+
 export interface HomepageConfig {
   readonly hero: HomepageHeroConfig;
   readonly sections: readonly HomepageSectionConfig[];
@@ -136,4 +234,8 @@ export interface HomepageConfig {
   readonly footer: HomepageFooterConfig;
   readonly featuredPopup: FeaturedProjectPopupConfig;
   readonly seo: HomepageSeoConfig;
+  readonly founder: FounderPageConfig;
+  readonly testimonials: TestimonialsSectionConfig;
+  readonly corporateTheme: PageThemeConfig<CorporateThemeSectionKey>;
+  readonly founderTheme: PageThemeConfig<FounderThemeSectionKey>;
 }

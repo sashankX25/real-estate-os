@@ -1,9 +1,11 @@
+import { Link } from 'react-router-dom';
 import { ArrowUpRight, Mail, MapPin, Phone } from 'lucide-react';
 import { MerakiLogo } from '@/components/brand/MerakiLogo';
 import { Container } from '@/components/ui/Container';
 import { Divider } from '@/components/ui/Divider';
 import { ROUTES } from '@/config/routes';
 import type { NavItem } from '@/data/corporate';
+import { getSectionThemeStyle, isDarkSurface, normalizeHexColor } from '@/lib/theme/colorTheme';
 import type { CompanyProfile } from '@/types';
 
 export interface CorporateFooterProps {
@@ -12,6 +14,7 @@ export interface CorporateFooterProps {
   readonly introOverride?: string;
   readonly linksOverride?: readonly NavItem[];
   readonly copyrightOverride?: string;
+  readonly footerBg?: string;
 }
 
 export function CorporateFooter({
@@ -20,6 +23,7 @@ export function CorporateFooter({
   introOverride,
   linksOverride,
   copyrightOverride,
+  footerBg,
 }: CorporateFooterProps) {
   const year = new Date().getFullYear();
   const hasSocialLinks = company.contact.socialLinks.length > 0;
@@ -31,9 +35,14 @@ export function CorporateFooter({
   const isMeraki = company.brandName.toLowerCase().includes('meraki');
   const displayIntro = introOverride?.trim() || company.summary;
   const footerLinks = linksOverride && linksOverride.length > 0 ? linksOverride : null;
+  const normFooterBg = normalizeHexColor(footerBg);
+  const isDark = normFooterBg ? isDarkSurface(normFooterBg) : true;
 
   return (
-    <footer className="overflow-x-clip bg-surface-deep text-ink-inverse">
+    <footer
+      style={getSectionThemeStyle(normFooterBg)}
+      className="overflow-x-clip bg-surface-deep text-ink-inverse"
+    >
       <Container className="py-16 sm:py-20">
         <div className="grid grid-cols-1 gap-12 md:grid-cols-12">
           {/* Brand column */}
@@ -42,7 +51,7 @@ export function CorporateFooter({
               {company.logo?.url || isMeraki ? (
                 <MerakiLogo
                   variant="horizontal"
-                  tone="dark"
+                  tone={isDark ? 'dark' : 'light'}
                   customLogoUrl={company.logo?.url}
                   brandName={company.brandName}
                 />
@@ -75,24 +84,42 @@ export function CorporateFooter({
               {footerLinks
                 ? footerLinks.map((item, idx) => (
                     <li key={`${item.href}-${idx}`}>
-                      <a
-                        href={item.href}
-                        className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
-                      >
-                        {item.label}
-                      </a>
-                    </li>
-                  ))
-                : (
-                  <>
-                    {navItems.map((item) => (
-                      <li key={item.href}>
+                      {item.href.startsWith('/') && !item.href.startsWith('/#') ? (
+                        <Link
+                          to={item.href}
+                          className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                        >
+                          {item.label}
+                        </Link>
+                      ) : (
                         <a
                           href={item.href}
                           className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
                         >
                           {item.label}
                         </a>
+                      )}
+                    </li>
+                  ))
+                : (
+                  <>
+                    {navItems.map((item) => (
+                      <li key={item.href}>
+                        {item.href.startsWith('/') && !item.href.startsWith('/#') ? (
+                          <Link
+                            to={item.href}
+                            className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                          >
+                            {item.label}
+                          </Link>
+                        ) : (
+                          <a
+                            href={item.href}
+                            className="text-ink-inverse/85 transition-colors hover:text-ink-inverse"
+                          >
+                            {item.label}
+                          </a>
+                        )}
                       </li>
                     ))}
                     <li>

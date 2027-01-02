@@ -6,7 +6,17 @@ import {
   SHOWCASE_CONTENT,
 } from '@/data/corporate';
 import { ROUTES } from '@/config/routes';
-import type { CompanyProfile, HomepageConfig, HomepageSectionConfig, HomepageSectionId } from '@/types';
+import { sanitizeSectionBackgrounds } from '@/lib/theme/colorTheme';
+import type {
+  CompanyProfile,
+  CorporateThemeSectionKey,
+  FounderPageConfig,
+  FounderThemeSectionKey,
+  HomepageConfig,
+  HomepageSectionConfig,
+  HomepageSectionId,
+  TestimonialsSectionConfig,
+} from '@/types';
 
 const DEFAULT_SECTION_IDS: readonly HomepageSectionId[] = [
   'overview',
@@ -40,6 +50,46 @@ export const DEFAULT_PUBLIC_COMPANY: CompanyProfile = {
   },
   brandPreset: 'meraki',
   isDemoData: false,
+};
+
+/** Strictly disabled and empty by default — never seed invented founder biography or credentials. */
+export const DEFAULT_FOUNDER_CONFIG: FounderPageConfig = {
+  enabled: false,
+  showInNav: true,
+  navLabel: 'Our Founder',
+  fullName: '',
+  designation: '',
+  headline: '',
+  intro: '',
+  portraitUrl: '',
+  portraitAlt: '',
+  portraitFocalPoint: '50% 25%',
+  shortBio: '',
+  biographyParagraphs: [],
+  journey: '',
+  philosophy: '',
+  vision: '',
+  mission: '',
+  personalMessage: '',
+  milestones: [],
+  ctaLabel: 'Begin a Conversation',
+  ctaHref: '/#enquire',
+  socialLinks: [],
+  seo: {
+    title: '',
+    description: '',
+    ogImageUrl: '',
+    canonicalUrl: '',
+  },
+};
+
+/** Strictly disabled and empty by default — never seed fake customer testimonials. */
+export const DEFAULT_TESTIMONIALS_CONFIG: TestimonialsSectionConfig = {
+  enabled: false,
+  eyebrow: 'Client Experiences',
+  headline: 'Perspectives from those we advise.',
+  description: '',
+  items: [],
 };
 
 export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
@@ -151,6 +201,10 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
     description:
       'Curated real estate development, mandate advisory, and project presentations by Meraki Prop Solutions.',
   },
+  founder: DEFAULT_FOUNDER_CONFIG,
+  testimonials: DEFAULT_TESTIMONIALS_CONFIG,
+  corporateTheme: { sections: {} },
+  founderTheme: { sections: {} },
 };
 
 /**
@@ -264,6 +318,39 @@ export function mergeHomepageConfig(raw: unknown): HomepageConfig {
     seo: {
       title: r.seo?.title?.trim() || DEFAULT_HOMEPAGE_CONFIG.seo.title,
       description: r.seo?.description?.trim() || DEFAULT_HOMEPAGE_CONFIG.seo.description,
+    },
+    founder: {
+      ...DEFAULT_FOUNDER_CONFIG,
+      ...(r.founder ?? {}),
+      enabled: r.founder?.enabled === true,
+      showInNav: r.founder?.showInNav !== false,
+      navLabel: r.founder?.navLabel?.trim() || 'Our Founder',
+      biographyParagraphs: Array.isArray(r.founder?.biographyParagraphs)
+        ? r.founder.biographyParagraphs
+        : [],
+      milestones: Array.isArray(r.founder?.milestones) ? r.founder.milestones : [],
+      socialLinks: Array.isArray(r.founder?.socialLinks) ? r.founder.socialLinks : [],
+      seo: {
+        ...DEFAULT_FOUNDER_CONFIG.seo,
+        ...(r.founder?.seo ?? {}),
+      },
+    },
+    testimonials: {
+      ...DEFAULT_TESTIMONIALS_CONFIG,
+      ...(r.testimonials ?? {}),
+      enabled: r.testimonials?.enabled === true,
+      eyebrow: r.testimonials?.eyebrow?.trim() || DEFAULT_TESTIMONIALS_CONFIG.eyebrow,
+      headline: r.testimonials?.headline?.trim() || DEFAULT_TESTIMONIALS_CONFIG.headline,
+      description: typeof r.testimonials?.description === 'string' ? r.testimonials.description : '',
+      items: Array.isArray(r.testimonials?.items) ? r.testimonials.items : [],
+    },
+    corporateTheme: {
+      presetId: r.corporateTheme?.presetId,
+      sections: sanitizeSectionBackgrounds<CorporateThemeSectionKey>(r.corporateTheme?.sections),
+    },
+    founderTheme: {
+      presetId: r.founderTheme?.presetId,
+      sections: sanitizeSectionBackgrounds<FounderThemeSectionKey>(r.founderTheme?.sections),
     },
   };
 }

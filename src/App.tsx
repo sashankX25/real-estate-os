@@ -55,6 +55,21 @@ const AdminHomepagePreviewPage = lazy(() =>
     default: mod.AdminHomepagePreviewPage,
   })),
 );
+const AdminFounderPreviewPage = lazy(() =>
+  import('@/pages/admin/AdminFounderPreviewPage').then((mod) => ({
+    default: mod.AdminFounderPreviewPage,
+  })),
+);
+const AdminThemesPage = lazy(() =>
+  import('@/pages/admin/AdminThemesPage').then((mod) => ({
+    default: mod.AdminThemesPage,
+  })),
+);
+const FounderPage = lazy(() =>
+  import('@/pages/FounderPage').then((mod) => ({
+    default: mod.FounderPage,
+  })),
+);
 
 // Development-only standalone prototypes (remain dev-gated).
 const DevMasterplanEditorPage = import.meta.env.DEV
@@ -131,6 +146,20 @@ export function App() {
         <ScrollToTopOnRouteChange />
         <Routes>
           <Route path={ROUTES.root} element={<CorporateHomePage />} />
+          <Route
+            path={ROUTES.founder}
+            element={
+              <Suspense
+                fallback={
+                  <div className="flex min-h-svh items-center justify-center bg-canvas font-mono text-xs text-ink-muted">
+                    Loading…
+                  </div>
+                }
+              >
+                <FounderPage />
+              </Suspense>
+            }
+          />
           <Route path="/projects/:projectSlug" element={<ProjectMicrositePage />} />
 
           {/* Lazy-loaded Admin CMS routes protected by server-side Netlify Function sessions */}
@@ -197,6 +226,15 @@ export function App() {
               }
             />
             <Route path={ROUTES.admin.homepagePreview} element={<AdminHomepagePreviewPage />} />
+            <Route path={ROUTES.admin.founderPreview} element={<AdminFounderPreviewPage />} />
+            <Route
+              path={ROUTES.admin.themes}
+              element={
+                <ProtectedAdminPage>
+                  <AdminThemesPage />
+                </ProtectedAdminPage>
+              }
+            />
             <Route
               path={ROUTES.admin.status}
               element={

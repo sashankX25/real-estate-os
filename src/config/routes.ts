@@ -5,12 +5,14 @@
  */
 export const ROUTES = {
   root: '/',
+  founder: '/founder',
   status: '/status',
   corporate: {
     overview: '#overview',
     projects: '#projects',
     expertise: '#expertise',
     showcase: '#showcase',
+    testimonials: '#testimonials',
     enquire: '#enquire',
   },
   microsite: {
@@ -30,6 +32,8 @@ export const ROUTES = {
     settings: '/admin/settings',
     homepage: '/admin/homepage',
     homepagePreview: '/admin/homepage/preview',
+    founderPreview: '/admin/founder/preview',
+    themes: '/admin/themes',
     status: '/admin/status',
   },
   dev: {

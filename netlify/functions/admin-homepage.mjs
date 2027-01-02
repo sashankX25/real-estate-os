@@ -7,6 +7,27 @@ export const config = {
 
 const HOMEPAGE_ROW_ID = 'homepage-meraki';
 
+const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+function sanitizeThemeSections(theme) {
+  if (!theme || typeof theme !== 'object') return { sections: {} };
+  const rawSections = theme.sections && typeof theme.sections === 'object' ? theme.sections : {};
+  const sections = {};
+  for (const [key, val] of Object.entries(rawSections)) {
+    if (typeof val === 'string' && HEX_COLOR_RE.test(val.trim())) {
+      const low = val.trim().toLowerCase();
+      sections[key] =
+        low.length === 4 ? `#${low[1]}${low[1]}${low[2]}${low[2]}${low[3]}${low[3]}` : low;
+    }
+  }
+  return {
+    ...(typeof theme.presetId === 'string' && theme.presetId.trim()
+      ? { presetId: theme.presetId.trim() }
+      : {}),
+    sections,
+  };
+}
+
 function sanitizeHomepagePayload(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const popup = raw.featuredPopup && typeof raw.featuredPopup === 'object' ? raw.featuredPopup : {};
@@ -15,6 +36,33 @@ function sanitizeHomepagePayload(raw) {
   const validFreq = ['every_visit', 'once_per_session', 'once_per_day'].includes(popup.frequency)
     ? popup.frequency
     : 'once_per_session';
+
+  const rawFounder = raw.founder && typeof raw.founder === 'object' ? raw.founder : null;
+  const founder = rawFounder
+    ? {
+        ...rawFounder,
+        enabled: rawFounder.enabled === true,
+        showInNav: rawFounder.showInNav !== false,
+      }
+    : undefined;
+
+  const rawTestimonials =
+    raw.testimonials && typeof raw.testimonials === 'object' ? raw.testimonials : null;
+  const testimonials = rawTestimonials
+    ? {
+        ...rawTestimonials,
+        enabled: rawTestimonials.enabled === true,
+        items: Array.isArray(rawTestimonials.items)
+          ? rawTestimonials.items.map((item) => ({
+              ...item,
+              approved: item?.approved === true,
+              permissionConfirmed: item?.permissionConfirmed === true,
+              published: item?.published === true,
+              featured: item?.featured === true,
+            }))
+          : [],
+      }
+    : undefined;
 
   return {
     ...raw,
@@ -29,6 +77,10 @@ function sanitizeHomepagePayload(raw) {
       delaySeconds: clampedDelay,
       frequency: validFreq,
     },
+    ...(founder ? { founder } : {}),
+    ...(testimonials ? { testimonials } : {}),
+    corporateTheme: sanitizeThemeSections(raw.corporateTheme),
+    founderTheme: sanitizeThemeSections(raw.founderTheme),
   };
 }
 

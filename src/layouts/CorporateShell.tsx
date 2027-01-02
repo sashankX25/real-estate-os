@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { CorporateFooter, CorporateHeader, SkipLink } from '@/components/layout';
 import type { NavItem } from '@/data/corporate';
+import { getSectionThemeStyle } from '@/lib/theme/colorTheme';
 import type { CompanyProfile } from '@/types';
 
 export interface CorporateShellProps {
@@ -10,10 +11,14 @@ export interface CorporateShellProps {
   readonly footerIntro?: string;
   readonly footerLinks?: readonly NavItem[];
   readonly footerCopyright?: string;
+  readonly pageBg?: string;
+  readonly headerBg?: string;
+  readonly footerBg?: string;
+  readonly ctaHref?: string;
 }
 
 /**
- * Full-bleed editorial shell for the corporate website homepage.
+ * Full-bleed editorial shell for the corporate website homepage and Founder page.
  */
 export function CorporateShell({
   company,
@@ -22,14 +27,20 @@ export function CorporateShell({
   footerIntro,
   footerLinks,
   footerCopyright,
+  pageBg,
+  headerBg,
+  footerBg,
+  ctaHref,
 }: CorporateShellProps) {
   return (
-    <div id="top" className="flex min-h-svh flex-col bg-canvas text-ink">
+    <div id="top" style={getSectionThemeStyle(pageBg)} className="flex min-h-svh flex-col bg-canvas text-ink">
       <SkipLink targetId="corporate-main" />
       <CorporateHeader
         brandName={company.brandName}
         logoUrl={company.logo?.url}
         navItems={navItems}
+        headerBg={headerBg}
+        ctaHref={ctaHref}
       />
       <main id="corporate-main" className="flex-1">
         {children}
@@ -40,6 +51,7 @@ export function CorporateShell({
         introOverride={footerIntro}
         linksOverride={footerLinks}
         copyrightOverride={footerCopyright}
+        footerBg={footerBg}
       />
     </div>
   );

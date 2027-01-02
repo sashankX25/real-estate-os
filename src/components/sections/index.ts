@@ -16,3 +16,5 @@ export { ProjectsSection } from './ProjectsSection';
 export type { ProjectsSectionProps } from './ProjectsSection';
 export { StatsSection } from './StatsSection';
 export type { StatsSectionProps } from './StatsSection';
+export { TestimonialsSection } from './TestimonialsSection';
+export type { TestimonialsSectionProps } from './TestimonialsSection';

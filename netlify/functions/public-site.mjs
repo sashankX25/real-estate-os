@@ -6,6 +6,43 @@ export const config = {
   path: '/api/public/site',
 };
 
+function sanitizePublicHomepage(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const out = { ...raw };
+
+  // Never expose disabled/unpublished founder drafts or empty founder objects publicly.
+  if (!raw.founder || raw.founder.enabled !== true || !String(raw.founder.fullName || '').trim()) {
+    out.founder = { enabled: false, showInNav: false };
+  }
+
+  // Strictly expose ONLY approved + permission-confirmed + published testimonials; strip internal notes!
+  if (raw.testimonials && typeof raw.testimonials === 'object') {
+    const publicItems = (Array.isArray(raw.testimonials.items) ? raw.testimonials.items : [])
+      .filter(
+        (item) =>
+          item &&
+          item.approved === true &&
+          item.permissionConfirmed === true &&
+          item.published === true &&
+          String(item.quote || '').trim() &&
+          String(item.name || '').trim(),
+      )
+      .map(({ sourceNote: _note, permissionConfirmed: _perm, ...safe }) => safe);
+    out.testimonials = {
+      ...raw.testimonials,
+      enabled: raw.testimonials.enabled === true && publicItems.length > 0,
+      items: publicItems,
+    };
+  }
+
+  // Never expose internal sourceNote on homepage stats either.
+  if (Array.isArray(raw.stats)) {
+    out.stats = raw.stats.map(({ sourceNote: _note, ...safe }) => safe);
+  }
+
+  return out;
+}
+
 export default async function handler(req) {
   if (req.method !== 'GET') {
     return jsonResponse({ ok: false, error: 'Method not allowed.' }, 405);
@@ -30,7 +67,7 @@ export default async function handler(req) {
     const companyRow = Array.isArray(companyRows) ? companyRows[0] : null;
     const homepageRow = Array.isArray(homepageRows) ? homepageRows[0] : null;
     const company = companyRow?.published_payload ?? null;
-    const homepage = homepageRow?.published_payload ?? null;
+    const homepage = sanitizePublicHomepage(homepageRow?.published_payload ?? null);
     const projects = (Array.isArray(projectRows) ? projectRows : [])
       .map(buildPublicProjectSummary)
       .filter(Boolean);

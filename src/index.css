@@ -134,6 +134,12 @@
   animation: re-dest-pulse 2s var(--re-ease-out) infinite;
 }
 
+/* Scoped CMS background override: applies cleanly to the section shell without clobbering nested cards */
+.re-themed-section > section {
+  background-color: var(--re-section-bg) !important;
+  color: var(--re-ink);
+}
+
 /* Global reduced-motion respect across CSS animations, transitions, and smooth scroll */
 @media (prefers-reduced-motion: reduce) {
   html {

@@ -31,12 +31,17 @@ import type {
   ProjectRecord,
 } from '@/types';
 
-type TabKey = 'hero' | 'sections' | 'featured' | 'contact' | 'popup' | 'seo';
+import { FounderEditorTab } from './FounderEditorTab';
+import { TestimonialsEditorTab } from './TestimonialsEditorTab';
+
+type TabKey = 'hero' | 'sections' | 'featured' | 'founder' | 'testimonials' | 'contact' | 'popup' | 'seo';
 
 const TABS: readonly { readonly id: TabKey; readonly label: string }[] = [
   { id: 'hero', label: 'Hero' },
   { id: 'sections', label: 'Sections' },
   { id: 'featured', label: 'Featured Projects' },
+  { id: 'founder', label: 'Founder Page' },
+  { id: 'testimonials', label: 'Testimonials' },
   { id: 'contact', label: 'Contact & Footer' },
   { id: 'popup', label: 'Featured Popup' },
   { id: 'seo', label: 'SEO' },
@@ -218,6 +223,26 @@ export function AdminHomepagePage() {
       setConfig((prev) => ({
         ...prev,
         featuredPopup: { ...prev.featuredPopup, imageUrl: url },
+      }));
+    } else if (target === 'founderPortrait') {
+      setConfig((prev) => ({
+        ...prev,
+        founder: {
+          ...prev.founder,
+          portraitUrl: url,
+          portraitAlt: prev.founder.portraitAlt || prev.founder.fullName || file.name.replace(/\.[^.]+$/, ''),
+        },
+      }));
+    } else if (target.startsWith('testimonial:')) {
+      const idx = Number(target.slice('testimonial:'.length));
+      setConfig((prev) => ({
+        ...prev,
+        testimonials: {
+          ...prev.testimonials,
+          items: prev.testimonials.items.map((it, i) =>
+            i === idx ? { ...it, portraitUrl: url, portraitAlt: it.portraitAlt || it.name } : it,
+          ),
+        },
       }));
     } else if (target.startsWith('showcaseSlide:')) {
       const idxRaw = target.slice('showcaseSlide:'.length);
@@ -2103,6 +2128,32 @@ export function AdminHomepagePage() {
             </div>
           </div>
         </Surface>
+      ) : null}
+
+      {/* FOUNDER PAGE TAB */}
+      {tab === 'founder' ? (
+        <FounderEditorTab
+          founder={config.founder}
+          onChange={(nextFounder) => {
+            markDirty();
+            setConfig((p) => ({ ...p, founder: nextFounder }));
+          }}
+          onUploadRequest={triggerUpload}
+          uploadingKey={uploadingKey}
+        />
+      ) : null}
+
+      {/* TESTIMONIALS TAB */}
+      {tab === 'testimonials' ? (
+        <TestimonialsEditorTab
+          testimonials={config.testimonials}
+          onChange={(nextTestimonials) => {
+            markDirty();
+            setConfig((p) => ({ ...p, testimonials: nextTestimonials }));
+          }}
+          onUploadRequest={triggerUpload}
+          uploadingKey={uploadingKey}
+        />
       ) : null}
 
       {/* SEO TAB */}

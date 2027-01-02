@@ -26,6 +26,7 @@ import { DEFAULT_PUBLIC_COMPANY } from '@/data/homepageDefaults';
 import { useDocumentMeta } from '@/hooks';
 import { AppShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
+import { getSectionThemeStyle, normalizeHexColor } from '@/lib/theme/colorTheme';
 import type {
   CompanyProfile,
   ConnectivityStudioDocument,
@@ -367,10 +368,24 @@ export function ProjectMicrositePage({
     );
   }
 
+  const secBg = project.theme?.sectionBackgrounds ?? {};
+  const globalBg = normalizeHexColor(secBg.global ?? project.theme?.surfaceColor);
+  const globalStyle = getSectionThemeStyle(globalBg);
+
   const themeStyle: CSSProperties = {
+    ...(globalStyle ?? {}),
     ...(project.theme?.primaryColor ? ({ '--re-brand': project.theme.primaryColor } as CSSProperties) : {}),
     ...(project.theme?.accentColor ? ({ '--re-accent': project.theme.accentColor } as CSSProperties) : {}),
-    ...(project.theme?.surfaceColor ? ({ '--re-canvas': project.theme.surfaceColor } as CSSProperties) : {}),
+  };
+
+  const wrapThemed = (key: string, hex: string | undefined, node: React.ReactNode) => {
+    const style = getSectionThemeStyle(hex);
+    if (!style) return node;
+    return (
+      <div key={key} className="re-themed-section" style={style}>
+        {node}
+      </div>
+    );
   };
 
   const hasSplitHighlights = Boolean(highlightsData && (highlightsData.slides?.length ?? 0) > 0);
@@ -396,94 +411,139 @@ export function ProjectMicrositePage({
         projectName={project.name}
         locationLabel={project.locationLabel}
         navItems={navItems}
+        headerBg={secBg.header}
       />
 
       <main id="microsite-main" className="flex-1">
-        <MicrositeHero project={project} />
+        {wrapThemed('hero', secBg.hero, <MicrositeHero project={project} />)}
 
-        {hasSplitHighlights && highlightsData ? (
-          <ProjectHighlightsSection
-            data={highlightsData}
-            isDemoData={project.isDemoData}
-            sectionId="overview"
-          />
-        ) : (
-          <MicrositeOverview project={project} />
+        {wrapThemed(
+          'overview',
+          secBg.overview,
+          hasSplitHighlights && highlightsData ? (
+            <ProjectHighlightsSection
+              data={highlightsData}
+              isDemoData={project.isDemoData}
+              sectionId="overview"
+            />
+          ) : (
+            <MicrositeOverview project={project} />
+          ),
         )}
 
-        {project.showcase ? (
-          <EditorialShowcaseSection
-            eyebrow={project.showcase.eyebrow}
-            headline={project.showcase.headline}
-            body={project.showcase.body}
-            image={{
-              url: project.showcase.image.url,
-              alt: project.showcase.image.alt,
-              width: project.showcase.image.width ?? 1344,
-              height: project.showcase.image.height ?? 756,
-            }}
-            highlights={project.showcase.callouts.map((c) => ({
-              id: c.id,
-              label: c.label,
-              text: c.value,
-            }))}
-          />
-        ) : null}
+        {project.showcase
+          ? wrapThemed(
+              'stats',
+              secBg.stats,
+              <EditorialShowcaseSection
+                eyebrow={project.showcase.eyebrow}
+                headline={project.showcase.headline}
+                body={project.showcase.body}
+                image={{
+                  url: project.showcase.image.url,
+                  alt: project.showcase.image.alt,
+                  width: project.showcase.image.width ?? 1344,
+                  height: project.showcase.image.height ?? 756,
+                }}
+                highlights={project.showcase.callouts.map((c) => ({
+                  id: c.id,
+                  label: c.label,
+                  text: c.value,
+                }))}
+              />,
+            )
+          : null}
 
-        {project.amenities.length > 0 ? (
-          <AmenitiesCarousel
-            amenities={project.amenities}
-            sectionCopy={project.amenitiesSection}
-            isDemoData={project.isDemoData}
-          />
-        ) : null}
+        {project.amenities.length > 0
+          ? wrapThemed(
+              'amenities',
+              secBg.amenities,
+              <AmenitiesCarousel
+                amenities={project.amenities}
+                sectionCopy={project.amenitiesSection}
+                isDemoData={project.isDemoData}
+              />,
+            )
+          : null}
 
-        {project.environmentSection && project.environmentSection.slides.length > 0 ? (
-          <EnvironmentSection
-            data={project.environmentSection}
-            isDemoData={project.isDemoData}
-          />
-        ) : null}
+        {project.environmentSection && project.environmentSection.slides.length > 0
+          ? wrapThemed(
+              'environment',
+              secBg.environment,
+              <EnvironmentSection
+                data={project.environmentSection}
+                isDemoData={project.isDemoData}
+              />,
+            )
+          : null}
 
-        {project.specifications.length > 0 ? (
-          <SpecificationsSection specifications={project.specifications} />
-        ) : null}
+        {project.specifications.length > 0
+          ? wrapThemed(
+              'specifications',
+              secBg.specifications,
+              <SpecificationsSection specifications={project.specifications} />,
+            )
+          : null}
 
-        {project.gallery.length > 0 ? (
-          <GalleryLightboxSection gallery={project.gallery} showStack={!hasSplitHighlights} />
-        ) : null}
+        {project.gallery.length > 0
+          ? wrapThemed(
+              'gallery',
+              secBg.gallery,
+              <GalleryLightboxSection gallery={project.gallery} showStack={!hasSplitHighlights} />,
+            )
+          : null}
 
-        {project.location || connectivity ? (
-          <LocationConnectivitySection
-            location={locationInfo}
-            projectId={project.id}
-            projectName={project.name}
-            isDemoData={connectivity ? connectivity.artwork.isDemoData : project.isDemoData}
-            publishedConnectivity={connectivity}
-          />
-        ) : null}
+        {project.location || connectivity
+          ? wrapThemed(
+              'location',
+              secBg.location,
+              <LocationConnectivitySection
+                location={locationInfo}
+                projectId={project.id}
+                projectName={project.name}
+                isDemoData={connectivity ? connectivity.artwork.isDemoData : project.isDemoData}
+                publishedConnectivity={connectivity}
+              />,
+            )
+          : null}
 
-        {project.masterplanInteractive ? (
-          <MasterplanViewer config={project.masterplanInteractive} />
-        ) : project.masterplanPreview ? (
-          <MasterplanPreviewSection masterplan={project.masterplanPreview} />
-        ) : null}
+        {project.masterplanInteractive
+          ? wrapThemed(
+              'masterplan',
+              secBg.masterplan,
+              <MasterplanViewer config={project.masterplanInteractive} />,
+            )
+          : project.masterplanPreview
+            ? wrapThemed(
+                'masterplan',
+                secBg.masterplan,
+                <MasterplanPreviewSection masterplan={project.masterplanPreview} />,
+              )
+            : null}
 
-        {project.documents && project.documents.length > 0 ? (
-          <ProjectDocumentsSection
-            projectId={project.id}
-            projectName={project.name}
-            documents={project.documents}
-            isDemoData={Boolean(project.isDemoData)}
-          />
-        ) : null}
+        {project.documents && project.documents.length > 0
+          ? wrapThemed(
+              'documents',
+              secBg.documents,
+              <ProjectDocumentsSection
+                projectId={project.id}
+                projectName={project.name}
+                documents={project.documents}
+                isDemoData={Boolean(project.isDemoData)}
+              />,
+            )
+          : null}
 
         <div className="border-t border-border">
-          <EnquirySection
-            company={company}
-            projects={publishedProjects.length > 0 ? publishedProjects : [project]}
-            preselectedProjectId={project.id}
-          />
+          {wrapThemed(
+            'enquire',
+            secBg.enquire,
+            <EnquirySection
+              company={company}
+              projects={publishedProjects.length > 0 ? publishedProjects : [project]}
+              preselectedProjectId={project.id}
+            />,
+          )}
         </div>
       </main>
 
@@ -491,6 +551,7 @@ export function ProjectMicrositePage({
         project={project}
         company={company}
         navItems={navItems}
+        footerBg={secBg.footer}
       />
     </div>
   );
