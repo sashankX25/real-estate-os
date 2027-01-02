@@ -1,4 +1,9 @@
 import type { EntityId, GeoPoint, ISODateString, MediaAsset, SeoMeta } from './common';
+import type {
+  ProjectEnquiryPromptConfig,
+  ReraApplicabilityStatus,
+  SectionVisualStyle,
+} from './design';
 import type { ConnectivityMapConfig, LocationLandmark } from './location';
 import type { MasterplanInteractiveConfig } from './masterplan';
 
@@ -32,7 +37,9 @@ export interface ProjectTheme {
   readonly accentColor?: string;
   readonly surfaceColor?: string;
   readonly presetId?: string;
+  readonly typographyPresetId?: string;
   readonly sectionBackgrounds?: Partial<Record<MicrositeThemeSectionKey, string>>;
+  readonly sectionStyles?: Partial<Record<MicrositeThemeSectionKey, SectionVisualStyle>>;
 }
 
 export interface ProjectHighlight {
@@ -85,6 +92,13 @@ export interface ProjectSpecification {
 export interface ProjectRegistration {
   readonly label: string;
   readonly reraNumber: string;
+  readonly jurisdiction?: string;
+  readonly authorityUrl?: string;
+  readonly applicabilityStatus?: ReraApplicabilityStatus;
+  readonly promoterName?: string;
+  readonly verificationDate?: string;
+  /** Admin-only verification note — stripped before public API responses. */
+  readonly verificationNote?: string;
 }
 
 export interface ProjectShowcase {
@@ -178,6 +192,7 @@ export interface ProjectRecord {
   readonly masterplanInteractive?: MasterplanInteractiveConfig;
   readonly location?: ProjectLocationInfo;
   readonly theme?: ProjectTheme;
+  readonly enquiryPrompt?: ProjectEnquiryPromptConfig;
   readonly documents?: readonly import('./cms').ProjectDocument[];
   /** Internal Admin-only brochure/source traceability. Stripped before public API responses. */
   readonly sourceReferences?: readonly ProjectSourceReference[];

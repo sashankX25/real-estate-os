@@ -1,5 +1,9 @@
 import { jsonResponse, requireAdminSession } from './_lib/session.mjs';
 import { recordAuditEvent, requireSupabaseConfig, restRequest } from './_lib/supabase.mjs';
+import {
+  sanitizeSectionStylesMap,
+  sanitizeThemeSections as sanitizeHexMap,
+} from './_lib/themeSanitizer.mjs';
 
 export const config = {
   path: '/api/admin/homepage',
@@ -7,24 +11,17 @@ export const config = {
 
 const HOMEPAGE_ROW_ID = 'homepage-meraki';
 
-const HEX_COLOR_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
-
 function sanitizeThemeSections(theme) {
-  if (!theme || typeof theme !== 'object') return { sections: {} };
-  const rawSections = theme.sections && typeof theme.sections === 'object' ? theme.sections : {};
-  const sections = {};
-  for (const [key, val] of Object.entries(rawSections)) {
-    if (typeof val === 'string' && HEX_COLOR_RE.test(val.trim())) {
-      const low = val.trim().toLowerCase();
-      sections[key] =
-        low.length === 4 ? `#${low[1]}${low[1]}${low[2]}${low[2]}${low[3]}${low[3]}` : low;
-    }
-  }
+  if (!theme || typeof theme !== 'object') return { sections: {}, sectionStyles: {} };
   return {
     ...(typeof theme.presetId === 'string' && theme.presetId.trim()
       ? { presetId: theme.presetId.trim() }
       : {}),
-    sections,
+    ...(typeof theme.typographyPresetId === 'string' && theme.typographyPresetId.trim()
+      ? { typographyPresetId: theme.typographyPresetId.trim() }
+      : {}),
+    sections: sanitizeHexMap(theme.sections),
+    sectionStyles: sanitizeSectionStylesMap(theme.sectionStyles),
   };
 }
 

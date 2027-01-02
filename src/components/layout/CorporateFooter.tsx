@@ -5,6 +5,7 @@ import { Container } from '@/components/ui/Container';
 import { Divider } from '@/components/ui/Divider';
 import { ROUTES } from '@/config/routes';
 import type { NavItem } from '@/data/corporate';
+import { openCookieSettingsModal } from '@/lib/privacy/consent';
 import { getSectionThemeStyle, isDarkSurface, normalizeHexColor } from '@/lib/theme/colorTheme';
 import type { CompanyProfile } from '@/types';
 
@@ -209,10 +210,34 @@ export function CorporateFooter({
 
         <Divider tone="inverse" className="my-10" />
 
-        <div className="flex flex-col gap-3 text-xs text-ink-inverse-muted sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-4 text-xs text-ink-inverse-muted sm:flex-row sm:items-center sm:justify-between">
           <p>
             {copyrightOverride?.trim() || `© ${year} ${company.legalName}.`}
           </p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link to={ROUTES.privacy} className="transition-colors hover:text-ink-inverse">
+              Privacy
+            </Link>
+            <Link to={ROUTES.cookies} className="transition-colors hover:text-ink-inverse">
+              Cookies
+            </Link>
+            <Link to={ROUTES.terms} className="transition-colors hover:text-ink-inverse">
+              Terms
+            </Link>
+            <Link to={ROUTES.disclaimer} className="transition-colors hover:text-ink-inverse">
+              Disclaimer
+            </Link>
+            <Link to={ROUTES.grievance} className="transition-colors hover:text-ink-inverse">
+              Grievance
+            </Link>
+            <button
+              type="button"
+              onClick={openCookieSettingsModal}
+              className="cursor-pointer underline decoration-accent/60 underline-offset-4 transition-colors hover:text-ink-inverse"
+            >
+              Cookie Settings
+            </button>
+          </div>
         </div>
       </Container>
     </footer>

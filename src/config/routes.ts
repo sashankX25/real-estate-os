@@ -6,6 +6,11 @@
 export const ROUTES = {
   root: '/',
   founder: '/founder',
+  privacy: '/privacy',
+  cookies: '/cookies',
+  terms: '/terms',
+  disclaimer: '/disclaimer',
+  grievance: '/grievance',
   status: '/status',
   corporate: {
     overview: '#overview',

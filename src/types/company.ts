@@ -1,4 +1,5 @@
 import type { EntityId, MediaAsset, SeoMeta } from './common';
+import type { CompanyLegalConfig } from './design';
 
 export interface CompanyMetric {
   readonly id: EntityId;
@@ -27,6 +28,7 @@ export interface CompanyProfile {
   readonly metrics: readonly CompanyMetric[];
   readonly contact: CompanyContact;
   readonly seo: SeoMeta;
+  readonly legal?: CompanyLegalConfig;
   readonly brandPreset?: 'aranya' | 'meraki' | 'custom';
   readonly isDemoData?: boolean;
 }

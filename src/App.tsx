@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { BrowserRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { ConsentManager } from '@/components/privacy/ConsentManager';
 import { ROUTES } from '@/config';
 import { AppShell } from '@/layouts';
 import { AdminAuthProvider } from '@/lib/auth/AdminAuthContext';
@@ -68,6 +69,11 @@ const AdminThemesPage = lazy(() =>
 const FounderPage = lazy(() =>
   import('@/pages/FounderPage').then((mod) => ({
     default: mod.FounderPage,
+  })),
+);
+const LegalPage = lazy(() =>
+  import('@/pages/LegalPage').then((mod) => ({
+    default: mod.LegalPage,
   })),
 );
 
@@ -144,6 +150,7 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <ScrollToTopOnRouteChange />
+        <ConsentManager />
         <Routes>
           <Route path={ROUTES.root} element={<CorporateHomePage />} />
           <Route
@@ -160,6 +167,23 @@ export function App() {
               </Suspense>
             }
           />
+          {(['privacy', 'cookies', 'terms', 'disclaimer', 'grievance'] as const).map((kind) => (
+            <Route
+              key={kind}
+              path={ROUTES[kind]}
+              element={
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-svh items-center justify-center bg-canvas font-mono text-xs text-ink-muted">
+                      Loading…
+                    </div>
+                  }
+                >
+                  <LegalPage kind={kind} />
+                </Suspense>
+              }
+            />
+          ))}
           <Route path="/projects/:projectSlug" element={<ProjectMicrositePage />} />
 
           {/* Lazy-loaded Admin CMS routes protected by server-side Netlify Function sessions */}

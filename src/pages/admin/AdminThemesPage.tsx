@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CheckCircle2,
   Eye,
   Loader2,
   Palette,
   RotateCcw,
   Save,
+  ShieldAlert,
+  Type,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { ZoneStyleEditor } from '@/components/admin/ZoneStyleEditor';
 import { Badge, Button, Surface } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
 import { DEFAULT_HOMEPAGE_CONFIG, mergeHomepageConfig } from '@/data/homepageDefaults';
@@ -21,17 +23,24 @@ import {
   isValidHexColor,
   MICROSITE_THEME_SECTIONS,
   normalizeHexColor,
-  QUICK_THEME_SWATCHES,
   THEME_PRESETS,
   type ThemePreset,
   type ThemeSectionMeta,
 } from '@/lib/theme/colorTheme';
+import {
+  evaluateZoneContrast,
+  FONT_STACK_MAP,
+  TYPOGRAPHY_PRESETS,
+  type TypographyPreset,
+} from '@/lib/theme/typographyTheme';
 import type {
   CorporateThemeSectionKey,
   FounderThemeSectionKey,
   HomepageConfig,
   MicrositeThemeSectionKey,
   ProjectRecord,
+  SectionVisualStyle,
+  TypographyPresetId,
 } from '@/types';
 
 type ThemeScope = 'corporate' | 'founder' | 'project';
@@ -67,7 +76,8 @@ function getVisibleMicrositeSections(
 export function AdminThemesPage() {
   useDocumentMeta({
     title: 'Appearance & Themes — Meraki Prop Solutions CMS',
-    description: 'Customise background colours across corporate, Founder, and individual project microsite sections.',
+    description:
+      'Customise backgrounds, typography, foreground colours, and interactive styles across corporate, Founder, and individual project microsites.',
     robots: 'noindex, nofollow',
   });
 
@@ -78,13 +88,17 @@ export function AdminThemesPage() {
   const [projects, setProjects] = useState<ProjectRecord[]>([]);
   const [selectedProjectId, setSelectedProjectId] = useState<string>('');
   const [draftColors, setDraftColors] = useState<Record<string, string>>({});
+  const [draftStyles, setDraftStyles] = useState<Record<string, SectionVisualStyle>>({});
   const [hexInputs, setHexInputs] = useState<Record<string, string>>({});
   const [hexErrors, setHexErrors] = useState<Record<string, string>>({});
   const [activePresetId, setActivePresetId] = useState<string | undefined>(undefined);
+  const [activeTypoPresetId, setActiveTypoPresetId] = useState<TypographyPresetId | undefined>(
+    undefined,
+  );
   const [previewPreset, setPreviewPreset] = useState<ThemePreset | null>(null);
   const [dirty, setDirty] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState<'draft' | 'publish' | 'revert' | null>(null);
+  const [saving, setSaving] = useState<'draft' | 'publish' | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [lastSavedAt, setLastSavedAt] = useState<string | null>(null);
@@ -97,21 +111,33 @@ export function AdminThemesPage() {
   const hydrateScopeState = useCallback(
     (nextScope: ThemeScope, hp: HomepageConfig, proj: ProjectRecord | null) => {
       let map: Record<string, string> = {};
+      let styleMap: Record<string, SectionVisualStyle> = {};
       let preset: string | undefined;
+      let typoPreset: TypographyPresetId | undefined;
+      const toTypoId = (raw?: string): TypographyPresetId | undefined =>
+        TYPOGRAPHY_PRESETS.some((p) => p.id === raw) ? (raw as TypographyPresetId) : undefined;
       if (nextScope === 'corporate') {
         map = { ...(hp.corporateTheme.sections as Record<string, string>) };
+        styleMap = { ...((hp.corporateTheme.sectionStyles ?? {}) as Record<string, SectionVisualStyle>) };
         preset = hp.corporateTheme.presetId;
+        typoPreset = toTypoId(hp.corporateTheme.typographyPresetId);
       } else if (nextScope === 'founder') {
         map = { ...(hp.founderTheme.sections as Record<string, string>) };
+        styleMap = { ...((hp.founderTheme.sectionStyles ?? {}) as Record<string, SectionVisualStyle>) };
         preset = hp.founderTheme.presetId;
+        typoPreset = toTypoId(hp.founderTheme.typographyPresetId);
       } else if (proj) {
         map = { ...((proj.theme?.sectionBackgrounds ?? {}) as Record<string, string>) };
+        styleMap = { ...((proj.theme?.sectionStyles ?? {}) as Record<string, SectionVisualStyle>) };
         preset = proj.theme?.presetId;
+        typoPreset = toTypoId(proj.theme?.typographyPresetId);
       }
       setDraftColors(map);
+      setDraftStyles(styleMap);
       setHexInputs(map);
       setHexErrors({});
       setActivePresetId(preset);
+      setActiveTypoPresetId(typoPreset);
       setPreviewPreset(null);
       setDirty(false);
     },
@@ -135,9 +161,10 @@ export function AdminThemesPage() {
     }
     const projList = pRes.ok ? pRes.projects.filter((p) => p.status !== 'archived') : [];
     setProjects(projList);
-    const nextProjId = selectedProjectId && projList.some((p) => p.id === selectedProjectId)
-      ? selectedProjectId
-      : projList[0]?.id ?? '';
+    const nextProjId =
+      selectedProjectId && projList.some((p) => p.id === selectedProjectId)
+        ? selectedProjectId
+        : projList[0]?.id ?? '';
     setSelectedProjectId(nextProjId);
     const nextProj = projList.find((p) => p.id === nextProjId) ?? null;
     hydrateScopeState(scope, hpMerged, nextProj);
@@ -150,7 +177,7 @@ export function AdminThemesPage() {
   }, []);
 
   const handleScopeChange = (nextScope: ThemeScope) => {
-    if (dirty && !window.confirm('Discard unsaved colour changes in the current view?')) {
+    if (dirty && !window.confirm('Discard unsaved design changes in the current view?')) {
       return;
     }
     setScope(nextScope);
@@ -160,7 +187,7 @@ export function AdminThemesPage() {
   };
 
   const handleProjectChange = (projectId: string) => {
-    if (dirty && !window.confirm('Discard unsaved colour changes for the current project?')) {
+    if (dirty && !window.confirm('Discard unsaved design changes for the current project?')) {
       return;
     }
     setSelectedProjectId(projectId);
@@ -175,6 +202,19 @@ export function AdminThemesPage() {
     if (scope === 'founder') return FOUNDER_THEME_SECTIONS;
     return getVisibleMicrositeSections(selectedProject);
   }, [scope, selectedProject]);
+
+  const blockingContrastZones = useMemo(() => {
+    const blocked: string[] = [];
+    for (const sec of sectionMetas) {
+      const style = draftStyles[sec.key];
+      const bg = normalizeHexColor(style?.backgroundColor ?? draftColors[sec.key]) ?? sec.defaultHex;
+      const checks = evaluateZoneContrast(bg, style);
+      if (checks.some((c) => c.level === 'BLOCK')) {
+        blocked.push(sec.label);
+      }
+    }
+    return blocked;
+  }, [sectionMetas, draftStyles, draftColors]);
 
   const effectivePreviewColors = useMemo<Record<string, string>>(() => {
     if (!previewPreset) return draftColors;
@@ -208,7 +248,7 @@ export function AdminThemesPage() {
     if (!isValidHexColor(trimmed)) {
       setHexErrors((prev) => ({
         ...prev,
-        [key]: 'Invalid HEX colour. Use #RGB or #RRGGBB only (no CSS declarations or url()).',
+        [key]: 'Invalid HEX colour. Use #RGB or #RRGGBB only.',
       }));
       return;
     }
@@ -224,9 +264,28 @@ export function AdminThemesPage() {
     setStatusMsg(null);
   };
 
+  const setSectionStyle = (key: string, nextStyle: SectionVisualStyle) => {
+    setDraftStyles((prev) => {
+      const next = { ...prev };
+      if (Object.keys(nextStyle).length === 0) {
+        delete next[key];
+      } else {
+        next[key] = nextStyle;
+      }
+      return next;
+    });
+    setDirty(true);
+    setStatusMsg(null);
+  };
+
   const resetSection = (key: string) => {
     setPreviewPreset(null);
     setDraftColors((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    setDraftStyles((prev) => {
       const next = { ...prev };
       delete next[key];
       return next;
@@ -246,16 +305,18 @@ export function AdminThemesPage() {
   };
 
   const resetEntirePage = () => {
-    if (!window.confirm('Reset all background colours for this page back to Meraki defaults?')) {
+    if (!window.confirm('Reset all colours, typography, and interactive overrides for this page?')) {
       return;
     }
     setPreviewPreset(null);
     setDraftColors({});
+    setDraftStyles({});
     setHexInputs({});
     setHexErrors({});
     setActivePresetId(undefined);
+    setActiveTypoPresetId(undefined);
     setDirty(true);
-    setStatusMsg('All section overrides cleared locally. Click Save Draft or Publish Theme to apply.');
+    setStatusMsg('All overrides cleared locally. Click Save Draft or Publish Theme to apply.');
   };
 
   const applyPresetToDraft = (preset: ThemePreset) => {
@@ -264,8 +325,12 @@ export function AdminThemesPage() {
       hasCustom &&
       !window.confirm(
         `Apply the "${preset.name}" palette to all sections of this ${
-          scope === 'project' ? `project (${selectedProject?.name || ''})` : scope === 'founder' ? 'Founder page' : 'corporate homepage'
-        }? Existing custom section colours on this page will be replaced. Other pages and projects will NOT be changed.`,
+          scope === 'project'
+            ? `project (${selectedProject?.name || ''})`
+            : scope === 'founder'
+              ? 'Founder page'
+              : 'corporate homepage'
+        }? Existing background colours on this page will be replaced. Other pages and projects will NOT be changed.`,
       )
     ) {
       return;
@@ -283,7 +348,21 @@ export function AdminThemesPage() {
     setActivePresetId(preset.id);
     setPreviewPreset(null);
     setDirty(true);
-    setStatusMsg(`Applied "${preset.name}" preset to draft. Click Save Draft or Publish Theme to save.`);
+    setStatusMsg(`Applied "${preset.name}" palette to draft.`);
+  };
+
+  const applyTypographyPreset = (preset: TypographyPreset) => {
+    const nextStyles: Record<string, SectionVisualStyle> = { ...draftStyles };
+    for (const sec of sectionMetas) {
+      nextStyles[sec.key] = {
+        ...(nextStyles[sec.key] ?? {}),
+        ...preset.style,
+      };
+    }
+    setDraftStyles(nextStyles);
+    setActiveTypoPresetId(preset.id);
+    setDirty(true);
+    setStatusMsg(`Applied "${preset.name}" typography preset to all ${sectionMetas.length} zones in draft.`);
   };
 
   const persistTheme = async (mode: 'draft' | 'publish') => {
@@ -291,6 +370,13 @@ export function AdminThemesPage() {
       setErrorMsg('Fix invalid HEX colour entries before saving.');
       return;
     }
+    if (mode === 'publish' && blockingContrastZones.length > 0) {
+      setErrorMsg(
+        `Cannot publish: inaccessible text contrast detected in ${blockingContrastZones.join(', ')}. Adjust colours to reach at least AA ratio before publishing.`,
+      );
+      return;
+    }
+
     setSaving(mode);
     setErrorMsg(null);
     setStatusMsg(null);
@@ -302,14 +388,18 @@ export function AdminThemesPage() {
               ...homepageConfig,
               corporateTheme: {
                 presetId: activePresetId,
+                typographyPresetId: activeTypoPresetId,
                 sections: draftColors as Partial<Record<CorporateThemeSectionKey, string>>,
+                sectionStyles: draftStyles as Partial<Record<CorporateThemeSectionKey, SectionVisualStyle>>,
               },
             }
           : {
               ...homepageConfig,
               founderTheme: {
                 presetId: activePresetId,
+                typographyPresetId: activeTypoPresetId,
                 sections: draftColors as Partial<Record<FounderThemeSectionKey, string>>,
+                sectionStyles: draftStyles as Partial<Record<FounderThemeSectionKey, SectionVisualStyle>>,
               },
             };
 
@@ -325,17 +415,16 @@ export function AdminThemesPage() {
       setHomepageConfig(updatedHomepage);
       setDirty(false);
       setLastSavedAt(new Date().toLocaleTimeString());
-      setHpHasUnpublished(mode === 'draft' ? true : false);
+      setHpHasUnpublished(mode === 'draft');
       if (mode === 'publish') setHpPublishedAt(res.publishedAt);
       setStatusMsg(
         mode === 'publish'
-          ? `${scope === 'corporate' ? 'Corporate Homepage' : 'Founder Page'} theme published live.`
-          : `${scope === 'corporate' ? 'Corporate Homepage' : 'Founder Page'} theme draft saved privately.`,
+          ? `${scope === 'corporate' ? 'Corporate Homepage' : 'Founder Page'} theme & typography published live.`
+          : `${scope === 'corporate' ? 'Corporate Homepage' : 'Founder Page'} design draft saved privately.`,
       );
       return;
     }
 
-    // Individual Project Microsite (strictly isolated to selected project!)
     if (!selectedProject) {
       setSaving(null);
       setErrorMsg('Select a project first.');
@@ -346,7 +435,9 @@ export function AdminThemesPage() {
       theme: {
         ...(selectedProject.theme ?? {}),
         presetId: activePresetId,
+        typographyPresetId: activeTypoPresetId,
         sectionBackgrounds: draftColors as Partial<Record<MicrositeThemeSectionKey, string>>,
+        sectionStyles: draftStyles as Partial<Record<MicrositeThemeSectionKey, SectionVisualStyle>>,
       },
     };
     const saveRes = await AdminCmsApi.saveProjectDraft(selectedProject.id, updatedProject);
@@ -373,8 +464,8 @@ export function AdminThemesPage() {
     setLastSavedAt(new Date().toLocaleTimeString());
     setStatusMsg(
       mode === 'publish'
-        ? `Published "${selectedProject.name}" theme live. Other projects remain unchanged.`
-        : `Saved "${selectedProject.name}" theme draft privately. Other projects remain unchanged.`,
+        ? `Published "${selectedProject.name}" design live. Other projects remain unchanged.`
+        : `Saved "${selectedProject.name}" design draft privately. Other projects remain unchanged.`,
     );
   };
 
@@ -407,7 +498,7 @@ export function AdminThemesPage() {
         <div className="min-w-0">
           <p className="inline-flex items-center gap-1.5 font-mono text-[10.5px] uppercase tracking-[0.16em] text-accent">
             <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-            Theme Studio
+            Visual Design Studio
           </p>
           <h1 className="mt-1 font-display text-3xl font-medium text-ink sm:text-4xl">
             Appearance &amp; Themes
@@ -416,6 +507,12 @@ export function AdminThemesPage() {
             <Badge tone={dirty || hasUnpublished ? 'accent' : 'available'}>
               {dirty ? 'Unsaved Edits' : hasUnpublished ? 'Unpublished Draft' : 'Published in Sync'}
             </Badge>
+            {blockingContrastZones.length > 0 ? (
+              <Badge tone="sold">
+                <ShieldAlert className="mr-1 inline h-3 w-3" aria-hidden="true" />
+                {blockingContrastZones.length} Contrast Block(s)
+              </Badge>
+            ) : null}
             {lastSavedAt ? (
               <span className="font-mono text-[10px] text-ink-muted">Saved at {lastSavedAt}</span>
             ) : publishedTime ? (
@@ -526,14 +623,13 @@ export function AdminThemesPage() {
         ) : null}
       </div>
 
-      {/* Preset palettes */}
+      {/* Palette Presets */}
       <Surface variant="elevated" className="space-y-3 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-2xl font-medium text-ink">Preset Palettes</h2>
             <p className="text-xs text-ink-muted">
-              Click Preview to inspect a palette on the right before applying it to this page draft.
-              Presets never change copy, images, typography, or other projects.
+              Preview or apply a surface palette to this page draft without changing other pages or projects.
             </p>
           </div>
           {previewPreset ? (
@@ -547,7 +643,6 @@ export function AdminThemesPage() {
             </div>
           ) : null}
         </div>
-
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {THEME_PRESETS.map((preset) => {
             const isSelected = activePresetId === preset.id;
@@ -598,104 +693,84 @@ export function AdminThemesPage() {
         </div>
       </Surface>
 
-      {/* Main Split: Section Controls + Live Preview Stack */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="space-y-3 lg:col-span-7">
-          {sectionMetas.map((sec) => {
-            const currentHex = draftColors[sec.key] || '';
-            const effectiveHex = currentHex || sec.defaultHex;
-            const contrast = evaluateSurfaceContrast(effectiveHex);
-            const hasErr = Boolean(hexErrors[sec.key]);
+      {/* Typography Presets */}
+      <Surface variant="elevated" className="space-y-3 p-5">
+        <div>
+          <h2 className="flex items-center gap-2 font-display text-2xl font-medium text-ink">
+            <Type className="h-5 w-5 text-accent" aria-hidden="true" />
+            Approved Typography Presets
+          </h2>
+          <p className="text-xs text-ink-muted">
+            Uses only approved Meraki webfonts (Cormorant Garamond, Plus Jakarta Sans, JetBrains
+            Mono). Every zone remains individually editable below.
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {TYPOGRAPHY_PRESETS.map((preset) => {
+            const active = activeTypoPresetId === preset.id;
             return (
-              <Surface key={sec.key} variant="elevated" className="space-y-3 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      style={{ backgroundColor: effectiveHex }}
-                      className="h-5 w-5 shrink-0 rounded-xs border border-black/20"
-                      aria-hidden="true"
-                    />
-                    <h3 className="text-sm font-semibold text-ink">{sec.label}</h3>
-                    {currentHex ? (
-                      <Badge tone="accent" className="text-[9px]">Custom</Badge>
-                    ) : (
-                      <Badge tone="neutral" className="text-[9px]">Default</Badge>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`inline-flex items-center gap-1 font-mono text-[10px] ${
-                        contrast.level === 'WARN' ? 'text-[#8C5C1C]' : 'text-status-available'
-                      }`}
-                    >
-                      {contrast.level === 'WARN' ? (
-                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                      ) : null}
-                      {contrast.ratio}:1 {contrast.level}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={!currentHex}
-                      onClick={() => resetSection(sec.key)}
-                      className="cursor-pointer font-mono text-[10px] uppercase tracking-[0.08em] text-ink-muted underline hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      Reset
-                    </button>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <input
-                    type="color"
-                    aria-label={`${sec.label} colour picker`}
-                    value={normalizeHexColor(effectiveHex) ?? sec.defaultHex}
-                    onChange={(e) => setSectionColor(sec.key, e.target.value)}
-                    className="h-9 w-12 cursor-pointer rounded-sm border border-border-strong bg-surface p-0.5"
-                  />
-                  <input
-                    type="text"
-                    aria-label={`${sec.label} HEX colour`}
-                    placeholder={sec.defaultHex}
-                    value={hexInputs[sec.key] ?? ''}
-                    onChange={(e) => setSectionColor(sec.key, e.target.value)}
-                    className={`h-9 w-36 rounded-sm border bg-surface px-3 font-mono text-xs uppercase text-ink ${
-                      hasErr ? 'border-status-sold' : 'border-border-strong'
-                    }`}
-                  />
-                  <div className="flex flex-wrap items-center gap-1">
-                    {QUICK_THEME_SWATCHES.map((sw) => (
-                      <button
-                        key={sw.hex}
-                        type="button"
-                        title={`${sw.label} (${sw.hex})`}
-                        aria-label={`Set ${sec.label} to ${sw.label}`}
-                        onClick={() => setSectionColor(sec.key, sw.hex)}
-                        style={{ backgroundColor: sw.hex }}
-                        className="h-6 w-6 cursor-pointer rounded-xs border border-black/15 transition-transform hover:scale-110"
-                      />
-                    ))}
-                  </div>
-                </div>
-
-                {hasErr ? (
-                  <p role="alert" className="text-[11px] font-medium text-status-sold">
-                    {hexErrors[sec.key]}
+              <div
+                key={preset.id}
+                className={`flex flex-col justify-between gap-2.5 rounded-sm border p-3.5 ${
+                  active ? 'border-brand bg-brand-soft/40' : 'border-border bg-surface'
+                }`}
+              >
+                <div>
+                  <p
+                    style={{
+                      fontFamily: preset.style.headingFont
+                        ? FONT_STACK_MAP[preset.style.headingFont]
+                        : undefined,
+                      fontWeight: preset.style.fontWeight,
+                    }}
+                    className="text-xl text-ink"
+                  >
+                    {preset.name}
                   </p>
-                ) : contrast.level === 'WARN' ? (
-                  <p className="text-[11px] text-[#7B5822]">{contrast.message}</p>
-                ) : null}
-              </Surface>
+                  <p className="mt-1 text-[11px] leading-snug text-ink-muted">
+                    {preset.description}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => applyTypographyPreset(preset)}
+                  className="cursor-pointer rounded-sm border border-border-strong bg-surface px-2.5 py-1.5 font-mono text-[10px] uppercase tracking-[0.08em] text-ink hover:bg-surface-muted"
+                >
+                  Apply Typography
+                </button>
+              </div>
             );
           })}
         </div>
+      </Surface>
 
-        {/* Sticky Live Surface Preview */}
+      {/* Main Split: Expandable Zone Editors + Sticky Live Preview */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+        <div className="space-y-3 lg:col-span-7">
+          {sectionMetas.map((sec) => (
+            <ZoneStyleEditor
+              key={sec.key}
+              zoneKey={sec.key}
+              zoneLabel={sec.label}
+              defaultHex={sec.defaultHex}
+              backgroundColor={draftColors[sec.key] || ''}
+              hexInput={hexInputs[sec.key] ?? ''}
+              hexError={hexErrors[sec.key]}
+              styleValue={draftStyles[sec.key]}
+              onBackgroundChange={(raw) => setSectionColor(sec.key, raw)}
+              onStyleChange={(next) => setSectionStyle(sec.key, next)}
+              onResetZone={() => resetSection(sec.key)}
+            />
+          ))}
+        </div>
+
+        {/* Sticky Live Surface & Typography Preview */}
         <div className="lg:col-span-5">
           <div className="sticky top-6 space-y-3 rounded-sm border border-border-strong bg-surface p-4 shadow-xs">
             <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-accent">
-                  {previewPreset ? `Previewing: ${previewPreset.name}` : 'Live Surface Stack'}
+                  {previewPreset ? `Previewing: ${previewPreset.name}` : 'Live Visual Stack'}
                 </p>
                 <p className="text-xs text-ink-muted">
                   {scope === 'corporate'
@@ -710,21 +785,54 @@ export function AdminThemesPage() {
 
             <div className="overflow-hidden rounded-sm border border-border">
               {sectionMetas.map((sec) => {
-                const bg = normalizeHexColor(effectivePreviewColors[sec.key]) ?? sec.defaultHex;
+                const st = draftStyles[sec.key];
+                const bg =
+                  normalizeHexColor(st?.backgroundColor ?? effectivePreviewColors[sec.key]) ??
+                  sec.defaultHex;
                 const c = evaluateSurfaceContrast(bg);
+                const hColor = st?.headingColor ?? c.foreground;
+                const bColor = st?.bodyColor ?? c.foreground;
+                const eColor = st?.eyebrowColor ?? st?.accentTextColor ?? hColor;
+                const hFont = st?.headingFont ? FONT_STACK_MAP[st.headingFont] : undefined;
+                const bFont = st?.bodyFont ? FONT_STACK_MAP[st.bodyFont] : undefined;
+                const eFont = st?.eyebrowFont ? FONT_STACK_MAP[st.eyebrowFont] : undefined;
                 return (
                   <div
                     key={sec.key}
-                    style={{ backgroundColor: bg, color: c.foreground }}
-                    className="flex items-center justify-between border-b border-current/10 px-4 py-3 last:border-b-0"
+                    style={{
+                      backgroundColor: bg,
+                      color: bColor,
+                      borderBottomColor: st?.borderColor,
+                      textAlign: st?.textAlign,
+                    }}
+                    className="flex items-center justify-between gap-2 border-b border-current/10 px-4 py-3 last:border-b-0"
                   >
-                    <div className="min-w-0">
-                      <p className="truncate font-display text-lg font-medium leading-tight">
+                    <div className="min-w-0 flex-1">
+                      <p
+                        style={{ color: eColor, fontFamily: eFont }}
+                        className="font-mono text-[9px] uppercase tracking-[0.14em]"
+                      >
                         {sec.label}
                       </p>
-                      <p className="text-[10px] opacity-75">Sample editorial body copy &amp; contrast</p>
+                      <p
+                        style={{
+                          color: hColor,
+                          fontFamily: hFont,
+                          fontWeight: st?.fontWeight,
+                          textTransform: st?.textTransform,
+                        }}
+                        className="truncate font-display text-lg font-medium leading-tight"
+                      >
+                        Editorial heading preview
+                      </p>
+                      <p style={{ fontFamily: bFont }} className="text-[10.5px] opacity-85">
+                        Body copy contrast &amp; font pairing sample
+                      </p>
                     </div>
-                    <span className="shrink-0 font-mono text-[10px] uppercase opacity-80">
+                    <span
+                      style={{ color: hColor }}
+                      className="shrink-0 font-mono text-[9.5px] uppercase opacity-75"
+                    >
                       {bg}
                     </span>
                   </div>

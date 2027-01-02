@@ -27,8 +27,8 @@ import {
 import { useDocumentMeta } from '@/hooks';
 import { CorporateShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
-import { getSectionSurfaceTone, getSectionThemeStyle } from '@/lib/theme/colorTheme';
-import type { CompanyProfile, HomepageConfig, HomepageSectionConfig, ProjectRecord } from '@/types';
+import { buildCompositeSectionStyle } from '@/lib/theme/typographyTheme';
+import type { CompanyProfile, CorporateThemeSectionKey, HomepageConfig, HomepageSectionConfig, ProjectRecord } from '@/types';
 
 export interface CorporateHomePageProps {
   /** Provided ONLY by AdminDraftPreviewPage to preview unpublished homepage drafts. */
@@ -173,6 +173,7 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
 
   const hero = homepageConfig.hero;
   const themeSections = homepageConfig.corporateTheme.sections;
+  const themeSectionStyles = homepageConfig.corporateTheme.sectionStyles ?? {};
   const showFounderNav = Boolean(
     homepageConfig.founder.enabled &&
       homepageConfig.founder.showInNav &&
@@ -198,15 +199,17 @@ export function CorporateHomePage({ previewConfig, previewProjects }: CorporateH
     ];
   }, [homepageConfig.footer.links, showFounderNav, homepageConfig.founder.navLabel]);
 
-  const wrapThemed = (key: string, hex: string | undefined, node: React.ReactNode) => {
-    const style = getSectionThemeStyle(hex);
-    if (!style) return <div key={key}>{node}</div>;
+  const wrapThemed = (key: CorporateThemeSectionKey, hex: string | undefined, node: React.ReactNode) => {
+    const composite = buildCompositeSectionStyle(hex, themeSectionStyles[key]);
+    if (!composite.style && !composite.hasSurfaceTreatment) return <div key={key}>{node}</div>;
     return (
       <div
         key={key}
         className="re-themed-section"
-        data-surface={getSectionSurfaceTone(hex)}
-        style={style}
+        data-surface={composite.surface}
+        data-has-typo={composite.hasTypography ? 'true' : undefined}
+        data-treatment={composite.hasSurfaceTreatment ?? undefined}
+        style={composite.style}
       >
         {node}
       </div>

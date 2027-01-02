@@ -13,8 +13,9 @@ import { useDocumentMeta } from '@/hooks';
 import { AppShell, CorporateShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
 import { getSectionSurfaceTone, getSectionThemeStyle } from '@/lib/theme/colorTheme';
+import { buildCompositeSectionStyle } from '@/lib/theme/typographyTheme';
 import { NotFoundPage } from '@/pages/NotFoundPage';
-import type { CompanyProfile, HomepageConfig } from '@/types';
+import type { CompanyProfile, FounderThemeSectionKey, HomepageConfig } from '@/types';
 
 export interface FounderPageProps {
   /** Provided ONLY by AdminFounderPreviewPage for unpublished draft previews. */
@@ -149,6 +150,25 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
   const sortedMilestones = founder.milestones.filter((m) => m.title.trim() || m.description.trim());
   const ctaHref = founder.ctaHref?.trim() || '/#enquire';
   const isInternalCta = ctaHref.startsWith('/') && !ctaHref.startsWith('/#');
+  const fStyles = homepageConfig.founderTheme.sectionStyles ?? {};
+  const secAttrs = (key: FounderThemeSectionKey) => {
+    const c = buildCompositeSectionStyle(theme[key], fStyles[key]);
+    return {
+      style: c.style ?? getSectionThemeStyle(theme[key]),
+      'data-surface': c.surface ?? getSectionSurfaceTone(theme[key]),
+      'data-has-typo': c.hasTypography ? 'true' : undefined,
+      'data-treatment': c.hasSurfaceTreatment ?? undefined,
+      classNameExtra: c.hasTypography || c.hasSurfaceTreatment ? 're-themed-section' : '',
+    };
+  };
+  const heroA = secAttrs('hero');
+  const profileA = secAttrs('profile');
+  const bioA = secAttrs('biography');
+  const journeyA = secAttrs('journey');
+  const philoA = secAttrs('philosophy');
+  const mileA = secAttrs('milestones');
+  const msgA = secAttrs('message');
+  const enqA = secAttrs('enquire');
 
   return (
     <CorporateShell
@@ -161,7 +181,7 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
       headerBg={theme.header}
       footerBg={theme.footer}
       ctaHref="/#enquire"
-      heroIsLight={getSectionSurfaceTone(theme.hero) === 'light'}
+      heroIsLight={heroA['data-surface'] === 'light'}
     >
       {previewConfig ? (
         <div
@@ -177,9 +197,11 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
       <Section
         tone="deep"
         spacing="spacious"
-        data-surface={getSectionSurfaceTone(theme.hero)}
-        style={getSectionThemeStyle(theme.hero)}
-        className="pt-32 sm:pt-36 lg:pt-40"
+        data-surface={heroA['data-surface']}
+        data-has-typo={heroA['data-has-typo']}
+        data-treatment={heroA['data-treatment']}
+        style={heroA.style}
+        className={`pt-32 sm:pt-36 lg:pt-40 ${heroA.classNameExtra}`}
       >
         <Container width="narrow" className="text-center">
           <p className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent">
@@ -197,7 +219,15 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
       </Section>
 
       {/* 2. Portrait & Identity */}
-      <Section tone="canvas" spacing="spacious" style={getSectionThemeStyle(theme.profile)}>
+      <Section
+        tone="canvas"
+        spacing="spacious"
+        data-surface={profileA['data-surface']}
+        data-has-typo={profileA['data-has-typo']}
+        data-treatment={profileA['data-treatment']}
+        style={profileA.style}
+        className={profileA.classNameExtra}
+      >
         <Container>
           <div className="grid grid-cols-1 items-center gap-12 lg:grid-cols-12 lg:gap-16">
             {founder.portraitUrl.trim() ? (
@@ -253,8 +283,11 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
         <Section
           tone="muted"
           spacing="spacious"
-          style={getSectionThemeStyle(theme.biography)}
-          className="border-y border-border"
+          data-surface={bioA['data-surface']}
+          data-has-typo={bioA['data-has-typo']}
+          data-treatment={bioA['data-treatment']}
+          style={bioA.style}
+          className={`border-y border-border ${bioA.classNameExtra}`}
         >
           <Container width="narrow">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
@@ -275,7 +308,15 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
 
       {/* 4. Professional Journey */}
       {founder.journey.trim() ? (
-        <Section tone="canvas" spacing="spacious" style={getSectionThemeStyle(theme.journey)}>
+        <Section
+          tone="canvas"
+          spacing="spacious"
+          data-surface={journeyA['data-surface']}
+          data-has-typo={journeyA['data-has-typo']}
+          data-treatment={journeyA['data-treatment']}
+          style={journeyA.style}
+          className={journeyA.classNameExtra}
+        >
           <Container width="narrow">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
               Journey
@@ -295,8 +336,11 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
         <Section
           tone="deep"
           spacing="spacious"
-          data-surface={getSectionSurfaceTone(theme.philosophy)}
-          style={getSectionThemeStyle(theme.philosophy)}
+          data-surface={philoA['data-surface']}
+          data-has-typo={philoA['data-has-typo']}
+          data-treatment={philoA['data-treatment']}
+          style={philoA.style}
+          className={philoA.classNameExtra}
         >
           <Container>
             <div className="grid grid-cols-1 gap-10 md:grid-cols-3">
@@ -337,7 +381,15 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
 
       {/* 6. Key Milestones */}
       {sortedMilestones.length > 0 ? (
-        <Section tone="canvas" spacing="spacious" style={getSectionThemeStyle(theme.milestones)}>
+        <Section
+          tone="canvas"
+          spacing="spacious"
+          data-surface={mileA['data-surface']}
+          data-has-typo={mileA['data-has-typo']}
+          data-treatment={mileA['data-treatment']}
+          style={mileA.style}
+          className={mileA.classNameExtra}
+        >
           <Container width="narrow">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
               Milestones
@@ -373,8 +425,11 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
         <Section
           tone="muted"
           spacing="spacious"
-          style={getSectionThemeStyle(theme.message)}
-          className="border-t border-border"
+          data-surface={msgA['data-surface']}
+          data-has-typo={msgA['data-has-typo']}
+          data-treatment={msgA['data-treatment']}
+          style={msgA.style}
+          className={`border-t border-border ${msgA.classNameExtra}`}
         >
           <Container width="narrow" className="text-center">
             <Quote className="mx-auto h-7 w-7 text-accent" strokeWidth={1.5} aria-hidden="true" />
@@ -393,8 +448,11 @@ export function FounderPage({ previewConfig }: FounderPageProps = {}) {
       <Section
         tone="canvas"
         spacing="default"
-        style={getSectionThemeStyle(theme.enquire)}
-        className="border-t border-border"
+        data-surface={enqA['data-surface']}
+        data-has-typo={enqA['data-has-typo']}
+        data-treatment={enqA['data-treatment']}
+        style={enqA.style}
+        className={`border-t border-border ${enqA.classNameExtra}`}
       >
         <Container width="narrow" className="flex flex-col items-center gap-6 text-center">
           <h2 className="font-display text-3xl font-medium text-ink sm:text-4xl">

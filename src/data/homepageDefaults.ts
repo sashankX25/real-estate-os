@@ -7,6 +7,7 @@ import {
 } from '@/data/corporate';
 import { ROUTES } from '@/config/routes';
 import { sanitizeSectionBackgrounds } from '@/lib/theme/colorTheme';
+import { sanitizeSectionStylesMap, TYPOGRAPHY_PRESETS } from '@/lib/theme/typographyTheme';
 import type {
   CompanyProfile,
   CorporateThemeSectionKey,
@@ -16,6 +17,7 @@ import type {
   HomepageSectionConfig,
   HomepageSectionId,
   TestimonialsSectionConfig,
+  TypographyPresetId,
 } from '@/types';
 
 const DEFAULT_SECTION_IDS: readonly HomepageSectionId[] = [
@@ -347,11 +349,23 @@ export function mergeHomepageConfig(raw: unknown): HomepageConfig {
     },
     corporateTheme: {
       presetId: r.corporateTheme?.presetId,
+      typographyPresetId: TYPOGRAPHY_PRESETS.some((p) => p.id === r.corporateTheme?.typographyPresetId)
+        ? (r.corporateTheme?.typographyPresetId as TypographyPresetId)
+        : undefined,
       sections: sanitizeSectionBackgrounds<CorporateThemeSectionKey>(r.corporateTheme?.sections),
+      sectionStyles: sanitizeSectionStylesMap<CorporateThemeSectionKey>(
+        r.corporateTheme?.sectionStyles,
+      ),
     },
     founderTheme: {
       presetId: r.founderTheme?.presetId,
+      typographyPresetId: TYPOGRAPHY_PRESETS.some((p) => p.id === r.founderTheme?.typographyPresetId)
+        ? (r.founderTheme?.typographyPresetId as TypographyPresetId)
+        : undefined,
       sections: sanitizeSectionBackgrounds<FounderThemeSectionKey>(r.founderTheme?.sections),
+      sectionStyles: sanitizeSectionStylesMap<FounderThemeSectionKey>(
+        r.founderTheme?.sectionStyles,
+      ),
     },
   };
 }

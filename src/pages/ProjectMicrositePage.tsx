@@ -19,6 +19,7 @@ import {
   type MicrositeNavLink,
 } from '@/components/microsite';
 import { EditorialShowcaseSection, EnquirySection } from '@/components/sections';
+import { ProjectEnquiryPrompt } from '@/components/microsite/ProjectEnquiryPrompt';
 import { SkipLink } from '@/components/layout/SkipLink';
 import { Button, Container, Section } from '@/components/ui';
 import { ROUTES } from '@/config/routes';
@@ -26,10 +27,12 @@ import { DEFAULT_PUBLIC_COMPANY } from '@/data/homepageDefaults';
 import { useDocumentMeta } from '@/hooks';
 import { AppShell } from '@/layouts';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
-import { getSectionSurfaceTone, getSectionThemeStyle, normalizeHexColor } from '@/lib/theme/colorTheme';
+import { getSectionThemeStyle, normalizeHexColor } from '@/lib/theme/colorTheme';
+import { buildCompositeSectionStyle } from '@/lib/theme/typographyTheme';
 import type {
   CompanyProfile,
   ConnectivityStudioDocument,
+  MicrositeThemeSectionKey,
   ProjectHighlightsSectionData,
   ProjectRecord,
 } from '@/types';
@@ -368,8 +371,13 @@ export function ProjectMicrositePage({
   }
 
   const secBg = project.theme?.sectionBackgrounds ?? {};
-  const globalBg = normalizeHexColor(secBg.global ?? project.theme?.surfaceColor);
-  const globalStyle = getSectionThemeStyle(globalBg);
+  const secStyles = project.theme?.sectionStyles ?? {};
+  const globalComposite = buildCompositeSectionStyle(
+    normalizeHexColor(secBg.global ?? project.theme?.surfaceColor),
+    secStyles.global,
+  );
+  const globalBg = normalizeHexColor(secStyles.global?.backgroundColor ?? secBg.global ?? project.theme?.surfaceColor);
+  const globalStyle = globalComposite.style ?? getSectionThemeStyle(globalBg);
 
   const themeStyle: CSSProperties = {
     ...(globalStyle ?? {}),
@@ -377,15 +385,17 @@ export function ProjectMicrositePage({
     ...(project.theme?.accentColor ? ({ '--re-accent': project.theme.accentColor } as CSSProperties) : {}),
   };
 
-  const wrapThemed = (key: string, hex: string | undefined, node: React.ReactNode) => {
-    const style = getSectionThemeStyle(hex);
-    if (!style) return node;
+  const wrapThemed = (key: MicrositeThemeSectionKey, hex: string | undefined, node: React.ReactNode) => {
+    const composite = buildCompositeSectionStyle(hex, secStyles[key]);
+    if (!composite.style && !composite.hasSurfaceTreatment) return node;
     return (
       <div
         key={key}
         className="re-themed-section"
-        data-surface={getSectionSurfaceTone(hex)}
-        style={style}
+        data-surface={composite.surface}
+        data-has-typo={composite.hasTypography ? 'true' : undefined}
+        data-treatment={composite.hasSurfaceTreatment ?? undefined}
+        style={composite.style}
       >
         {node}
       </div>
@@ -556,6 +566,15 @@ export function ProjectMicrositePage({
         company={company}
         navItems={navItems}
         footerBg={secBg.footer}
+      />
+
+      <ProjectEnquiryPrompt
+        projectId={project.id}
+        projectSlug={project.slug}
+        projectName={project.name}
+        config={project.enquiryPrompt}
+        privacyNoticeVersion={company.legal?.privacyNoticeVersion}
+        active={!loading && !errorKind && !isDraftPreview && Boolean(project.published)}
       />
     </div>
   );

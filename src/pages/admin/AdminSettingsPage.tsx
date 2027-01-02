@@ -17,6 +17,7 @@ import { AdminCmsApi, fileToBase64 } from '@/lib/api/cmsClient';
 import { MERAKI_BRAND_PRESET, ProjectsRepository } from '@/lib/cms';
 import { getArtworkBlob, artworkBlobKeyForProject, loadStudioDocumentLocal } from '@/lib/connectivity';
 import type { CompanyProfile, ConnectivityStudioDocument } from '@/types';
+import { LegalSettingsPanel } from '@/components/admin/LegalSettingsPanel';
 import { MediaPickerModal } from './AdminMediaLibraryPage';
 
 export function AdminSettingsPage() {
@@ -476,6 +477,8 @@ export function AdminSettingsPage() {
           />
         </div>
       </Surface>
+
+      <LegalSettingsPanel company={company} onChange={setCompany} inputClass={inputClass} />
 
       <MediaPickerModal
         open={pickerOpen}

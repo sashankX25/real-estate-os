@@ -154,38 +154,38 @@ export default async function handler(req, context) {
 
       const now = new Date().toISOString();
       const nextStatus = input.status || existing.status || 'upcoming';
-      const HEX_RE = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+      const {
+        sanitizeEnquiryPromptConfig,
+        sanitizeHexColor,
+        sanitizeSectionStylesMap,
+        sanitizeThemeSections,
+      } = await import('./_lib/themeSanitizer.mjs');
       let cleanTheme = input.theme ?? existing.draft_payload?.theme;
       if (cleanTheme && typeof cleanTheme === 'object') {
-        const rawSec = cleanTheme.sectionBackgrounds;
-        const cleanSec = {};
-        if (rawSec && typeof rawSec === 'object') {
-          for (const [k, v] of Object.entries(rawSec)) {
-            if (typeof v === 'string' && HEX_RE.test(v.trim())) {
-              const low = v.trim().toLowerCase();
-              cleanSec[k] =
-                low.length === 4 ? `#${low[1]}${low[1]}${low[2]}${low[2]}${low[3]}${low[3]}` : low;
-            }
-          }
-        }
+        const cleanPrimary = sanitizeHexColor(cleanTheme.primaryColor);
+        const cleanAccent = sanitizeHexColor(cleanTheme.accentColor);
+        const cleanSurface = sanitizeHexColor(cleanTheme.surfaceColor);
         cleanTheme = {
           ...cleanTheme,
-          ...(typeof cleanTheme.primaryColor === 'string' && HEX_RE.test(cleanTheme.primaryColor.trim())
-            ? { primaryColor: cleanTheme.primaryColor.trim().toLowerCase() }
+          ...(cleanPrimary ? { primaryColor: cleanPrimary } : {}),
+          ...(cleanAccent ? { accentColor: cleanAccent } : {}),
+          ...(cleanSurface ? { surfaceColor: cleanSurface } : {}),
+          ...(typeof cleanTheme.typographyPresetId === 'string' && cleanTheme.typographyPresetId.trim()
+            ? { typographyPresetId: cleanTheme.typographyPresetId.trim() }
             : {}),
-          ...(typeof cleanTheme.accentColor === 'string' && HEX_RE.test(cleanTheme.accentColor.trim())
-            ? { accentColor: cleanTheme.accentColor.trim().toLowerCase() }
-            : {}),
-          ...(typeof cleanTheme.surfaceColor === 'string' && HEX_RE.test(cleanTheme.surfaceColor.trim())
-            ? { surfaceColor: cleanTheme.surfaceColor.trim().toLowerCase() }
-            : {}),
-          sectionBackgrounds: cleanSec,
+          sectionBackgrounds: sanitizeThemeSections(cleanTheme.sectionBackgrounds),
+          sectionStyles: sanitizeSectionStylesMap(cleanTheme.sectionStyles),
         };
       }
+      const cleanEnquiryPrompt =
+        input.enquiryPrompt !== undefined
+          ? sanitizeEnquiryPromptConfig(input.enquiryPrompt)
+          : existing.draft_payload?.enquiryPrompt;
       const draftPayload = {
         ...(existing.draft_payload || {}),
         ...input,
         ...(cleanTheme ? { theme: cleanTheme } : {}),
+        ...(cleanEnquiryPrompt !== undefined ? { enquiryPrompt: cleanEnquiryPrompt } : {}),
         id,
         slug,
         name: String(input.name || existing.name).trim(),

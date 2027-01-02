@@ -122,6 +122,11 @@ export const PublicCmsApi = {
     consentAccepted: boolean;
     source: LeadSource;
     verificationStatus?: 'none' | 'demo-otp-simulated';
+    website?: string;
+    consentNoticeVersion?: string;
+    sourcePage?: string;
+    projectSlug?: string;
+    marketingOptIn?: boolean;
   }) {
     return requestJson<{
       enquiry: {

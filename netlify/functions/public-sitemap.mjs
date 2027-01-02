@@ -38,7 +38,10 @@ export default async function handler(req) {
   const db = requireSupabaseConfig();
   if (db.ok) {
     try {
-      const [hpRows, projRows] = await Promise.all([
+      const [companyRows, hpRows, projRows] = await Promise.all([
+        restRequest(db.config, 'company_settings', {
+          query: 'select=updated_at,published_at,published_payload&id=neq.homepage-meraki&limit=1',
+        }),
         restRequest(db.config, 'company_settings', {
           query: 'select=updated_at,published_at,published_payload&id=eq.homepage-meraki&limit=1',
         }),
@@ -47,6 +50,30 @@ export default async function handler(req) {
             'select=slug,updated_at,published_at,published_payload&published=eq.true&status=neq.archived&order=updated_at.desc',
         }),
       ]);
+      const companyRow = Array.isArray(companyRows) ? companyRows[0] : null;
+      const legal = companyRow?.published_payload?.legal;
+      const legalTs = companyRow?.published_at || companyRow?.updated_at;
+      const legalLastMod = legalTs ? String(legalTs).split('T')[0] : homeLastMod;
+      if (legal && typeof legal === 'object') {
+        const legalMap = [
+          ['privacyNotice', '/privacy'],
+          ['cookiePolicy', '/cookies'],
+          ['termsOfUse', '/terms'],
+          ['legalDisclaimer', '/disclaimer'],
+          ['grievancePage', '/grievance'],
+        ];
+        for (const [key, path] of legalMap) {
+          if (legal[key]?.published === true && String(legal[key]?.body || '').trim()) {
+            urls.push({
+              loc: `${origin}${path}`,
+              lastmod: legalLastMod,
+              changefreq: 'yearly',
+              priority: '0.3',
+            });
+          }
+        }
+      }
+
       const hp = Array.isArray(hpRows) ? hpRows[0] : null;
       const hpTs = hp?.published_at || hp?.updated_at;
       if (hpTs) homeLastMod = String(hpTs).split('T')[0];

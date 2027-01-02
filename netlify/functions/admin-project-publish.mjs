@@ -122,6 +122,16 @@ export default async function handler(req, context) {
     if (!hasOverview) {
       missingFields.push('Project summary or overview paragraph');
     }
+    if (Array.isArray(draftPayload.registrations)) {
+      for (const reg of draftPayload.registrations) {
+        if (reg?.applicabilityStatus === 'registered' && !String(reg?.reraNumber || '').trim()) {
+          missingFields.push('RERA registration number (required when status is Registered)');
+        }
+        if (reg?.applicabilityStatus === 'pending_verification') {
+          missingFields.push('RERA verification status (resolve Pending Verification before publishing)');
+        }
+      }
+    }
     if (!String(draftPayload.heroMedia?.url || '').trim()) {
       missingFields.push('Hero image');
     }

@@ -219,7 +219,9 @@ export type FounderThemeSectionKey =
 
 export interface PageThemeConfig<K extends string = string> {
   readonly presetId?: string;
+  readonly typographyPresetId?: string;
   readonly sections: Partial<Record<K, string>>;
+  readonly sectionStyles?: Partial<Record<K, import('./design').SectionVisualStyle>>;
 }
 
 export interface HomepageConfig {

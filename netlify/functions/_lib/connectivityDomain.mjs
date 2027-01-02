@@ -369,6 +369,9 @@ export function buildPublicProjectPayload(row) {
   }
   const { sourceReferences: _removedSources, ...base } = row.published_payload;
   const documents = sanitizePublicDocuments(base.documents);
+  const registrations = Array.isArray(base.registrations)
+    ? base.registrations.map(({ verificationNote: _note, ...safe }) => safe)
+    : [];
   return {
     ...base,
     id: row.id,
@@ -378,6 +381,7 @@ export function buildPublicProjectPayload(row) {
     publishedAt: row.published_at,
     contentVersion: row.content_version,
     updatedAt: row.updated_at,
+    registrations,
     documents,
     publishedConnectivity: row.published_connectivity || null,
   };

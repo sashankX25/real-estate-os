@@ -86,12 +86,37 @@ export function MicrositeOverview({ project }: MicrositeOverviewProps) {
             ) : null}
 
             {project.registrations.length > 0 ? (
-              <div className="mt-6 rounded-sm border border-border bg-surface-muted/70 p-4">
+              <div className="mt-6 space-y-3 rounded-sm border border-border bg-surface-muted/70 p-4">
                 {project.registrations.map((reg) => (
-                  <p key={reg.reraNumber} className="font-mono text-[11px] leading-relaxed text-ink-secondary">
-                    <span className="font-semibold text-ink">{reg.label}:</span> {reg.reraNumber}
-                  </p>
+                  <div
+                    key={`${reg.label}-${reg.reraNumber}`}
+                    className="space-y-0.5 font-mono text-[11px] leading-relaxed text-ink-secondary"
+                  >
+                    <p>
+                      <span className="font-semibold text-ink">{reg.label}:</span>{' '}
+                      {reg.reraNumber || reg.applicabilityStatus?.replace(/_/g, ' ') || '—'}
+                    </p>
+                    {reg.jurisdiction?.trim() ? (
+                      <p className="text-[10.5px] text-ink-muted">Jurisdiction: {reg.jurisdiction}</p>
+                    ) : null}
+                    {reg.promoterName?.trim() ? (
+                      <p className="text-[10.5px] text-ink-muted">Promoter: {reg.promoterName}</p>
+                    ) : null}
+                    {reg.authorityUrl?.trim() ? (
+                      <a
+                        href={reg.authorityUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="inline-block text-[10.5px] text-accent underline underline-offset-2 hover:text-ink"
+                      >
+                        Verify on Official RERA Portal
+                      </a>
+                    ) : null}
+                  </div>
                 ))}
+                <p className="border-t border-border pt-2 text-[11px] text-ink-muted">
+                  Please verify official project details and filings with the relevant RERA authority.
+                </p>
               </div>
             ) : null}
           </div>

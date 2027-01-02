@@ -1,13 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
 import { Surface } from '@/components/ui/Surface';
+import { ROUTES } from '@/config/routes';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { PublicCmsApi } from '@/lib/api/cmsClient';
 import { MOTION_EASE } from '@/lib/motion';
+import { PRIVACY_NOTICE_VERSION } from '@/lib/privacy/consent';
+import { markProjectEnquirySubmitted } from '@/lib/privacy/enquiryPromptStorage';
 import type { CompanyProfile, ProjectRecord } from '@/types';
 
 interface FormValues {
@@ -17,6 +21,8 @@ interface FormValues {
   projectId: string;
   message: string;
   consent: boolean;
+  marketingOptIn: boolean;
+  website: string; // honeypot
 }
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
@@ -76,6 +82,8 @@ export function EnquirySection({
     projectId: preselectedProjectId ?? '',
     message: '',
     consent: false,
+    marketingOptIn: false,
+    website: '',
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -106,17 +114,24 @@ export function EnquirySection({
     }
 
     const matchedProject = projects.find((p) => p.id === values.projectId);
+    const noticeVersion = company.legal?.privacyNoticeVersion?.trim() || PRIVACY_NOTICE_VERSION;
+    const sourcePage = typeof window !== 'undefined' ? window.location.pathname : '';
     setSubmitting(true);
     setSubmitError(null);
 
     const res = await PublicCmsApi.submitEnquiry({
       projectId: matchedProject?.id,
+      projectSlug: matchedProject?.slug,
       projectName: matchedProject ? matchedProject.name : 'General Advisory',
       fullName: values.fullName,
       phone: values.phone,
       email: values.email,
       message: values.message,
       consentAccepted: values.consent,
+      consentNoticeVersion: noticeVersion,
+      marketingOptIn: values.marketingOptIn,
+      sourcePage,
+      website: values.website,
       source: preselectedProjectId ? 'microsite-enquiry' : 'corporate-contact',
     });
 
@@ -126,6 +141,9 @@ export function EnquirySection({
       return;
     }
 
+    if (matchedProject?.slug) {
+      markProjectEnquirySubmitted(matchedProject.slug);
+    }
     setReceipt({
       referenceId: res.enquiry.referenceId,
       fullName: res.enquiry.fullName,
@@ -140,9 +158,11 @@ export function EnquirySection({
       fullName: '',
       phone: '',
       email: '',
-      projectId: '',
+      projectId: preselectedProjectId ?? '',
       message: '',
       consent: false,
+      marketingOptIn: false,
+      website: '',
     });
     setErrors({});
   };
@@ -340,7 +360,20 @@ export function EnquirySection({
                     />
                   </div>
 
-                  <div>
+                  <div className="hidden" aria-hidden="true">
+                    <label htmlFor="enquiry-website">Website</label>
+                    <input
+                      id="enquiry-website"
+                      name="website"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={values.website}
+                      onChange={(e) => handleFieldChange('website', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-3">
                     <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-ink-secondary">
                       <input
                         id="enquiry-consent"
@@ -352,15 +385,33 @@ export function EnquirySection({
                         className="mt-0.5 h-4 w-4 shrink-0 rounded-xs border-border-strong accent-brand"
                       />
                       <span>
-                        I consent to Meraki Prop Solutions storing these enquiry details to respond
-                        to my request.
+                        I consent to {company.brandName} storing and using these details solely to
+                        respond to my enquiry, as described in the{' '}
+                        <Link to={ROUTES.privacy} className="underline underline-offset-2 hover:text-ink">
+                          Privacy Notice
+                        </Link>
+                        .
                       </span>
                     </label>
                     {errors.consent ? (
-                      <p id="enquiry-consent-error" role="alert" className="mt-1.5 text-xs text-status-sold">
+                      <p id="enquiry-consent-error" role="alert" className="mt-1 text-xs text-status-sold">
                         {errors.consent}
                       </p>
                     ) : null}
+
+                    <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-ink-muted">
+                      <input
+                        id="enquiry-marketing-optin"
+                        type="checkbox"
+                        checked={values.marketingOptIn}
+                        onChange={(e) => handleFieldChange('marketingOptIn', e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded-xs border-border-strong accent-brand"
+                      />
+                      <span>
+                        Optional: Send me occasional updates on new launches or advisory briefings
+                        from {company.brandName}.
+                      </span>
+                    </label>
                   </div>
 
                   <div className="pt-2">

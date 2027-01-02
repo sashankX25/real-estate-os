@@ -44,6 +44,7 @@ import type {
   ProjectSpecification,
   ProjectStatus,
 } from '@/types';
+import { EnquiryPromptAndReraPanel } from '@/components/admin/EnquiryPromptAndReraPanel';
 import { MediaPickerModal } from './AdminMediaLibraryPage';
 
 type EditorTab =
@@ -403,6 +404,7 @@ export function AdminProjectEditorPage() {
 
       {/* TAB 1: General & SEO */}
       {tab === 'general' ? (
+        <div className="space-y-5">
         <Surface variant="elevated" className="space-y-5 p-6">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
@@ -604,6 +606,13 @@ export function AdminProjectEditorPage() {
             </div>
           </div>
         </Surface>
+
+        <EnquiryPromptAndReraPanel
+          project={project}
+          onChange={(next) => setProject(next)}
+          inputClass={inputClass}
+        />
+        </div>
       ) : null}
 
       {/* TAB 2: Highlights & Stats */}
