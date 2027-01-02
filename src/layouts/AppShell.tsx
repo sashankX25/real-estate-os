@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react';
 import { SiteFooter, SiteHeader, SkipLink } from '@/components/layout';
-import { Badge } from '@/components/ui';
 import { siteMeta } from '@/config/site';
 
 export interface AppShellProps {
@@ -17,22 +16,16 @@ export function AppShell({ children, headerRightSlot }: AppShellProps) {
       <SkipLink targetId="main-content" />
       <SiteHeader
         brandName={siteMeta.name}
-        subtitle={`${siteMeta.phase} · ${siteMeta.phaseLabel}`}
-        rightSlot={
-          headerRightSlot ?? (
-            <Badge tone="accent" aria-label="Environment mode">
-              Demo Mode
-            </Badge>
-          )
-        }
+        subtitle={siteMeta.phaseLabel}
+        rightSlot={headerRightSlot}
       />
       <main id="main-content" className="flex-1">
         {children}
       </main>
       <SiteFooter
         brandName={siteMeta.name}
-        note={siteMeta.modeLabel}
-        version={siteMeta.version}
+        note={siteMeta.phaseLabel}
+        version=""
       />
     </div>
   );

@@ -40,6 +40,9 @@ export interface ProjectDocument {
    * Protected (`enquiry` / `otp`) documents must never rely on unrestricted public URLs in prod.
    */
   readonly publicUrl?: string;
+  readonly storageBucket?: string;
+  readonly storagePath?: string;
+  readonly isPrivate?: boolean;
   readonly sortOrder: number;
   readonly updatedAt: ISODateString;
   readonly isDemoData?: boolean;
@@ -83,6 +86,11 @@ export interface CmsMediaItem {
   readonly height?: number;
   readonly folder: CmsMediaFolder;
   readonly alt: string;
+  readonly focalPoint?: string;
+  readonly storageBucket?: string;
+  readonly storagePath?: string;
+  readonly publicUrl?: string;
+  readonly isPrivate?: boolean;
   readonly createdAt: ISODateString;
 }
 

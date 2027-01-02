@@ -1,8 +1,10 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom';
+import { ConsentManager } from '@/components/privacy/ConsentManager';
 import { ROUTES } from '@/config';
 import { AppShell } from '@/layouts';
+import { AdminAuthProvider } from '@/lib/auth/AdminAuthContext';
 import { ScrollTrigger } from '@/lib/motion';
 import {
   CorporateHomePage,
@@ -11,7 +13,71 @@ import {
   ProjectMicrositePage,
 } from '@/pages';
 
-// Strictly development-only routes & mock authentication — excluded from production builds.
+// Lazy-loaded Admin CMS pages — enabled in production for Netlify DEMO TESTING
+// and protected by server-side Netlify Functions HMAC session verification.
+const AdminLayout = lazy(() =>
+  import('@/layouts/AdminLayout').then((mod) => ({ default: mod.AdminLayout })),
+);
+const AdminLoginPage = lazy(() =>
+  import('@/pages/admin/AdminLoginPage').then((mod) => ({ default: mod.AdminLoginPage })),
+);
+const AdminDashboardPage = lazy(() =>
+  import('@/pages/admin/AdminDashboardPage').then((mod) => ({ default: mod.AdminDashboardPage })),
+);
+const AdminProjectsPage = lazy(() =>
+  import('@/pages/admin/AdminProjectsPage').then((mod) => ({ default: mod.AdminProjectsPage })),
+);
+const AdminProjectEditorPage = lazy(() =>
+  import('@/pages/admin/AdminProjectEditorPage').then((mod) => ({
+    default: mod.AdminProjectEditorPage,
+  })),
+);
+const AdminDraftPreviewPage = lazy(() =>
+  import('@/pages/admin/AdminDraftPreviewPage').then((mod) => ({
+    default: mod.AdminDraftPreviewPage,
+  })),
+);
+const AdminEnquiriesPage = lazy(() =>
+  import('@/pages/admin/AdminEnquiriesPage').then((mod) => ({ default: mod.AdminEnquiriesPage })),
+);
+const AdminMediaLibraryPage = lazy(() =>
+  import('@/pages/admin/AdminMediaLibraryPage').then((mod) => ({
+    default: mod.AdminMediaLibraryPage,
+  })),
+);
+const AdminSettingsPage = lazy(() =>
+  import('@/pages/admin/AdminSettingsPage').then((mod) => ({ default: mod.AdminSettingsPage })),
+);
+const AdminHomepagePage = lazy(() =>
+  import('@/pages/admin/AdminHomepagePage').then((mod) => ({ default: mod.AdminHomepagePage })),
+);
+const AdminHomepagePreviewPage = lazy(() =>
+  import('@/pages/admin/AdminHomepagePreviewPage').then((mod) => ({
+    default: mod.AdminHomepagePreviewPage,
+  })),
+);
+const AdminFounderPreviewPage = lazy(() =>
+  import('@/pages/admin/AdminFounderPreviewPage').then((mod) => ({
+    default: mod.AdminFounderPreviewPage,
+  })),
+);
+const AdminThemesPage = lazy(() =>
+  import('@/pages/admin/AdminThemesPage').then((mod) => ({
+    default: mod.AdminThemesPage,
+  })),
+);
+const FounderPage = lazy(() =>
+  import('@/pages/FounderPage').then((mod) => ({
+    default: mod.FounderPage,
+  })),
+);
+const LegalPage = lazy(() =>
+  import('@/pages/LegalPage').then((mod) => ({
+    default: mod.LegalPage,
+  })),
+);
+
+// Development-only standalone prototypes (remain dev-gated).
 const DevMasterplanEditorPage = import.meta.env.DEV
   ? lazy(() =>
       import('@/pages/MasterplanEditorPage').then((mod) => ({
@@ -36,68 +102,26 @@ const DevConnectivityStudioLoginPage = import.meta.env.DEV
     )
   : null;
 
-const DevAdminLayout = import.meta.env.DEV
-  ? lazy(() => import('@/layouts/AdminLayout').then((mod) => ({ default: mod.AdminLayout })))
-  : null;
-
-const DevAdminLoginPage = import.meta.env.DEV
-  ? lazy(() => import('@/pages/admin/AdminLoginPage').then((mod) => ({ default: mod.AdminLoginPage })))
-  : null;
-
-const DevAdminDashboardPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/admin/AdminDashboardPage').then((mod) => ({ default: mod.AdminDashboardPage })),
-    )
-  : null;
-
-const DevAdminProjectsPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/admin/AdminProjectsPage').then((mod) => ({ default: mod.AdminProjectsPage })),
-    )
-  : null;
-
-const DevAdminProjectEditorPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/admin/AdminProjectEditorPage').then((mod) => ({
-        default: mod.AdminProjectEditorPage,
-      })),
-    )
-  : null;
-
-const DevAdminDraftPreviewPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/admin/AdminDraftPreviewPage').then((mod) => ({
-        default: mod.AdminDraftPreviewPage,
-      })),
-    )
-  : null;
-
-const DevAdminEnquiriesPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/admin/AdminEnquiriesPage').then((mod) => ({ default: mod.AdminEnquiriesPage })),
-    )
-  : null;
-
-const DevAdminMediaLibraryPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/admin/AdminMediaLibraryPage').then((mod) => ({
-        default: mod.AdminMediaLibraryPage,
-      })),
-    )
-  : null;
-
-const DevAdminSettingsPage = import.meta.env.DEV
-  ? lazy(() =>
-      import('@/pages/admin/AdminSettingsPage').then((mod) => ({ default: mod.AdminSettingsPage })),
-    )
-  : null;
-
 function AdminFallback() {
   return (
     <div className="p-12 text-center font-mono text-xs text-ink-muted">
-      Loading development CMS…
+      Loading Meraki Prop Solutions CMS…
     </div>
   );
+}
+
+function AdminAuthBoundary() {
+  return (
+    <AdminAuthProvider>
+      <Suspense fallback={<AdminFallback />}>
+        <Outlet />
+      </Suspense>
+    </AdminAuthProvider>
+  );
+}
+
+function ProtectedAdminPage({ children }: { readonly children: ReactNode }) {
+  return <AdminLayout>{children}</AdminLayout>;
 }
 
 function ScrollToTopOnRouteChange() {
@@ -126,113 +150,126 @@ export function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <ScrollToTopOnRouteChange />
+        <ConsentManager />
         <Routes>
           <Route path={ROUTES.root} element={<CorporateHomePage />} />
-          <Route path="/projects/:projectSlug" element={<ProjectMicrositePage />} />
           <Route
-            path={ROUTES.status}
+            path={ROUTES.founder}
             element={
-              <AppShell>
-                <HealthHomePage />
-              </AppShell>
+              <Suspense
+                fallback={
+                  <div className="flex min-h-svh items-center justify-center bg-canvas font-mono text-xs text-ink-muted">
+                    Loading…
+                  </div>
+                }
+              >
+                <FounderPage />
+              </Suspense>
             }
           />
-
-          {/* Dev-only Admin CMS Routes (strictly excluded from production bundles) */}
-          {DevAdminLoginPage ? (
+          {(['privacy', 'cookies', 'terms', 'disclaimer', 'grievance'] as const).map((kind) => (
             <Route
-              path={ROUTES.admin.login}
+              key={kind}
+              path={ROUTES[kind]}
               element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminLoginPage />
+                <Suspense
+                  fallback={
+                    <div className="flex min-h-svh items-center justify-center bg-canvas font-mono text-xs text-ink-muted">
+                      Loading…
+                    </div>
+                  }
+                >
+                  <LegalPage kind={kind} />
                 </Suspense>
               }
             />
-          ) : null}
-          {DevAdminLayout && DevAdminDashboardPage ? (
+          ))}
+          <Route path="/projects/:projectSlug" element={<ProjectMicrositePage />} />
+
+          {/* Lazy-loaded Admin CMS routes protected by server-side Netlify Function sessions */}
+          <Route element={<AdminAuthBoundary />}>
+            <Route path={ROUTES.admin.login} element={<AdminLoginPage />} />
             <Route
               path={ROUTES.admin.root}
               element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminLayout>
-                    <DevAdminDashboardPage />
-                  </DevAdminLayout>
-                </Suspense>
+                <ProtectedAdminPage>
+                  <AdminDashboardPage />
+                </ProtectedAdminPage>
               }
             />
-          ) : null}
-          {DevAdminLayout && DevAdminProjectsPage ? (
             <Route
               path={ROUTES.admin.projects}
               element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminLayout>
-                    <DevAdminProjectsPage />
-                  </DevAdminLayout>
-                </Suspense>
+                <ProtectedAdminPage>
+                  <AdminProjectsPage />
+                </ProtectedAdminPage>
               }
             />
-          ) : null}
-          {DevAdminLayout && DevAdminProjectEditorPage ? (
             <Route
               path="/admin/projects/:projectId"
               element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminLayout>
-                    <DevAdminProjectEditorPage />
-                  </DevAdminLayout>
-                </Suspense>
+                <ProtectedAdminPage>
+                  <AdminProjectEditorPage />
+                </ProtectedAdminPage>
               }
             />
-          ) : null}
-          {DevAdminDraftPreviewPage ? (
             <Route
               path="/admin/projects/:projectId/preview"
-              element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminDraftPreviewPage />
-                </Suspense>
-              }
+              element={<AdminDraftPreviewPage />}
             />
-          ) : null}
-          {DevAdminLayout && DevAdminEnquiriesPage ? (
             <Route
               path={ROUTES.admin.enquiries}
               element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminLayout>
-                    <DevAdminEnquiriesPage />
-                  </DevAdminLayout>
-                </Suspense>
+                <ProtectedAdminPage>
+                  <AdminEnquiriesPage />
+                </ProtectedAdminPage>
               }
             />
-          ) : null}
-          {DevAdminLayout && DevAdminMediaLibraryPage ? (
             <Route
               path={ROUTES.admin.media}
               element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminLayout>
-                    <DevAdminMediaLibraryPage />
-                  </DevAdminLayout>
-                </Suspense>
+                <ProtectedAdminPage>
+                  <AdminMediaLibraryPage />
+                </ProtectedAdminPage>
               }
             />
-          ) : null}
-          {DevAdminLayout && DevAdminSettingsPage ? (
             <Route
               path={ROUTES.admin.settings}
               element={
-                <Suspense fallback={<AdminFallback />}>
-                  <DevAdminLayout>
-                    <DevAdminSettingsPage />
-                  </DevAdminLayout>
-                </Suspense>
+                <ProtectedAdminPage>
+                  <AdminSettingsPage />
+                </ProtectedAdminPage>
               }
             />
-          ) : null}
+            <Route
+              path={ROUTES.admin.homepage}
+              element={
+                <ProtectedAdminPage>
+                  <AdminHomepagePage />
+                </ProtectedAdminPage>
+              }
+            />
+            <Route path={ROUTES.admin.homepagePreview} element={<AdminHomepagePreviewPage />} />
+            <Route path={ROUTES.admin.founderPreview} element={<AdminFounderPreviewPage />} />
+            <Route
+              path={ROUTES.admin.themes}
+              element={
+                <ProtectedAdminPage>
+                  <AdminThemesPage />
+                </ProtectedAdminPage>
+              }
+            />
+            <Route
+              path={ROUTES.admin.status}
+              element={
+                <ProtectedAdminPage>
+                  <HealthHomePage />
+                </ProtectedAdminPage>
+              }
+            />
+          </Route>
 
-          {/* Legacy standalone dev prototypes */}
+          {/* Dev-only standalone editor prototypes */}
           {DevMasterplanEditorPage ? (
             <Route
               path={ROUTES.dev.masterplanEditor}
@@ -249,11 +286,11 @@ export function App() {
             <Route
               path={ROUTES.dev.connectivityStudioLogin}
               element={
-                <AppShell>
+                <AdminAuthProvider>
                   <Suspense fallback={<AdminFallback />}>
                     <DevConnectivityStudioLoginPage />
                   </Suspense>
-                </AppShell>
+                </AdminAuthProvider>
               }
             />
           ) : null}
@@ -261,14 +298,17 @@ export function App() {
             <Route
               path={ROUTES.dev.connectivityStudio}
               element={
-                <AppShell>
-                  <Suspense fallback={<AdminFallback />}>
-                    <DevConnectivityStudioPage />
-                  </Suspense>
-                </AppShell>
+                <AdminAuthProvider>
+                  <AppShell>
+                    <Suspense fallback={<AdminFallback />}>
+                      <DevConnectivityStudioPage />
+                    </Suspense>
+                  </AppShell>
+                </AdminAuthProvider>
               }
             />
           ) : null}
+
           <Route
             path="*"
             element={

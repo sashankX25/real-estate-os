@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { Layers, MapPin, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Surface } from '@/components/ui/Surface';
-import { MARKER_CATEGORY_META, MARKER_STATUS_META } from '@/data/masterplan';
+import { getMarkerCategoryStyle, MARKER_STATUS_META } from '@/data/masterplan';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { MOTION_EASE } from '@/lib/motion';
 import type { MasterplanMarker } from '@/types';
@@ -19,11 +19,12 @@ export function MasterplanDetailPanel({
   totalMarkers,
 }: MasterplanDetailPanelProps) {
   const reducedMotion = useReducedMotion();
+  const markerStyle = marker ? getMarkerCategoryStyle(marker) : null;
 
   return (
     <Surface variant="elevated" className="flex h-full flex-col justify-between p-5 sm:p-6">
       <AnimatePresence mode="wait">
-        {marker ? (
+        {marker && markerStyle ? (
           <motion.div
             key={marker.id}
             initial={reducedMotion ? false : { opacity: 0, y: 8 }}
@@ -36,9 +37,9 @@ export function MasterplanDetailPanel({
               <div className="flex flex-wrap items-center gap-2">
                 <span
                   className="inline-flex h-7 items-center rounded-sm px-2.5 font-mono text-[11px] font-semibold text-ink-inverse"
-                  style={{ backgroundColor: MARKER_CATEGORY_META[marker.category].color }}
+                  style={{ backgroundColor: markerStyle.color }}
                 >
-                  {marker.code} · {MARKER_CATEGORY_META[marker.category].label}
+                  {marker.code} · {markerStyle.label}
                 </span>
                 <Badge tone={MARKER_STATUS_META[marker.status].tone}>
                   {MARKER_STATUS_META[marker.status].label}
@@ -98,9 +99,6 @@ export function MasterplanDetailPanel({
               </dl>
             ) : null}
 
-            <p className="mt-auto pt-5 font-mono text-[10px] uppercase tracking-[0.1em] text-ink-muted">
-              Normalized Pos · x:{marker.x.toFixed(3)} · y:{marker.y.toFixed(3)}
-            </p>
           </motion.div>
         ) : (
           <motion.div
@@ -114,11 +112,11 @@ export function MasterplanDetailPanel({
               <MapPin className="h-5 w-5" aria-hidden="true" />
             </span>
             <h3 className="mt-4 font-display text-2xl font-medium text-ink">
-              Select a marker to inspect
+              Select a location to inspect
             </h3>
             <p className="mt-2 text-sm leading-relaxed text-ink-secondary">
-              Explore {totalMarkers} interactive SVG markers across towers, villas, clubhouse,
-              amenities, entrances, and estate facilities.
+              Explore {totalMarkers} marked locations across residences, clubhouse, amenities,
+              entrances, and estate facilities.
             </p>
             <p className="mt-5 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
               <Layers className="h-3.5 w-3.5 text-accent" aria-hidden="true" />

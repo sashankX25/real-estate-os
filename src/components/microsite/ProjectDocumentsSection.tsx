@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
-import { DocumentDownloadsRepository, formatBytes } from '@/lib/cms';
+import { formatBytes } from '@/lib/cms';
+import { PublicCmsApi } from '@/lib/api/cmsClient';
 import type { ProjectDocument } from '@/types';
 import { DocumentGateModal, triggerDocumentDownload } from './DocumentGateModal';
 
@@ -28,10 +29,9 @@ export function ProjectDocumentsSection({
   projectId,
   projectName,
   documents,
-  isDemoData = true,
 }: ProjectDocumentsSectionProps) {
   const [activeDoc, setActiveDoc] = useState<ProjectDocument | null>(null);
-  const [freeNotice, setFreeNotice] = useState<string | null>(null);
+  const [freeNotice, setFreeNotice] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
   if (documents.length === 0) return null;
 
@@ -39,17 +39,28 @@ export function ProjectDocumentsSection({
 
   const handleClick = async (doc: ProjectDocument) => {
     if (doc.accessMode === 'free') {
-      DocumentDownloadsRepository.record({
-        documentId: doc.id,
-        documentTitle: doc.title,
+      const res = await PublicCmsApi.requestDocumentDownload({
         projectId,
-        projectName,
-        accessMode: 'free',
-        verificationStatus: 'not-required',
-        source: 'document-download',
+        documentId: doc.id,
       });
-      await triggerDocumentDownload(doc, projectName);
-      setFreeNotice(`Downloading "${doc.title}" (logged in CMS).`);
+      if (!res.ok) {
+        setFreeNotice({
+          kind: 'error',
+          text: res.error || 'This document is currently unavailable. Please submit an enquiry to request it.',
+        });
+        window.setTimeout(() => setFreeNotice(null), 6000);
+        return;
+      }
+      const downloaded = await triggerDocumentDownload(doc, projectName, res.downloadUrl);
+      if (!downloaded) {
+        setFreeNotice({
+          kind: 'error',
+          text: 'This document file is currently unavailable. Please contact our advisory team via the enquiry form.',
+        });
+        window.setTimeout(() => setFreeNotice(null), 6000);
+        return;
+      }
+      setFreeNotice({ kind: 'ok', text: `Downloading "${doc.title}".` });
       window.setTimeout(() => setFreeNotice(null), 4000);
       return;
     }
@@ -65,15 +76,19 @@ export function ProjectDocumentsSection({
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
                 Project Dossier &amp; Downloads
               </p>
-              {isDemoData ? <Badge tone="neutral">Demo Documents</Badge> : null}
             </div>
             <h2 className="mt-2 font-display text-3xl font-medium text-ink sm:text-4xl">
               Brochures, plans &amp; schedules.
             </h2>
           </div>
           {freeNotice ? (
-            <p role="status" className="font-mono text-[11px] text-status-available">
-              {freeNotice}
+            <p
+              role={freeNotice.kind === 'error' ? 'alert' : 'status'}
+              className={`font-mono text-[11px] ${
+                freeNotice.kind === 'error' ? 'text-status-sold' : 'text-status-available'
+              }`}
+            >
+              {freeNotice.text}
             </p>
           ) : null}
         </div>
@@ -91,16 +106,16 @@ export function ProjectDocumentsSection({
                     {DOC_TYPE_LABEL[doc.type]}
                   </span>
                   {doc.accessMode === 'free' ? (
-                    <Badge tone="neutral" className="text-[9px]">Free Download</Badge>
+                    <Badge tone="neutral" className="text-[9px]">Open Download</Badge>
                   ) : doc.accessMode === 'otp' ? (
                     <Badge tone="accent" className="text-[9px]">
                       <ShieldCheck className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                      Demo OTP
+                      Verification
                     </Badge>
                   ) : (
                     <Badge tone="accent" className="text-[9px]">
                       <Lock className="mr-1 inline h-3 w-3" aria-hidden="true" />
-                      Enquiry Gate
+                      Registration
                     </Badge>
                   )}
                 </div>
@@ -117,7 +132,7 @@ export function ProjectDocumentsSection({
 
               <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
                 <span className="truncate font-mono text-[10px] text-ink-muted">
-                  {doc.fileSizeBytes ? formatBytes(doc.fileSizeBytes) : doc.fileName || 'Demo Asset'}
+                  {doc.fileSizeBytes ? formatBytes(doc.fileSizeBytes) : doc.fileName || 'Project Brief'}
                 </span>
                 <Button
                   variant={doc.accessMode === 'free' ? 'secondary' : 'primary'}
@@ -135,7 +150,7 @@ export function ProjectDocumentsSection({
                       ? 'Download'
                       : doc.accessMode === 'otp'
                         ? 'Verify & Download'
-                        : 'Unlock'}
+                        : 'Request Document'}
                   </span>
                 </Button>
               </div>
@@ -144,9 +159,7 @@ export function ProjectDocumentsSection({
         </div>
 
         <p className="mt-4 font-mono text-[10px] text-ink-muted">
-          • Protected documents (`Enquiry` / `Demo OTP`) never expose unrestricted public URLs in
-          DOM markup. Phase 4 OTP is simulated locally for review; real OTP and signed Storage URLs
-          arrive in Phases 5–6.
+          Selected documents require brief contact registration before download.
         </p>
       </Container>
 

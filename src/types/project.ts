@@ -1,4 +1,9 @@
 import type { EntityId, GeoPoint, ISODateString, MediaAsset, SeoMeta } from './common';
+import type {
+  ProjectEnquiryPromptConfig,
+  ReraApplicabilityStatus,
+  SectionVisualStyle,
+} from './design';
 import type { ConnectivityMapConfig, LocationLandmark } from './location';
 import type { MasterplanInteractiveConfig } from './masterplan';
 
@@ -11,10 +16,30 @@ export type ProjectCategory =
   | 'commercial'
   | 'mixed-use';
 
+export type MicrositeThemeSectionKey =
+  | 'global'
+  | 'header'
+  | 'hero'
+  | 'overview'
+  | 'stats'
+  | 'amenities'
+  | 'environment'
+  | 'specifications'
+  | 'gallery'
+  | 'location'
+  | 'masterplan'
+  | 'documents'
+  | 'enquire'
+  | 'footer';
+
 export interface ProjectTheme {
   readonly primaryColor?: string;
   readonly accentColor?: string;
   readonly surfaceColor?: string;
+  readonly presetId?: string;
+  readonly typographyPresetId?: string;
+  readonly sectionBackgrounds?: Partial<Record<MicrositeThemeSectionKey, string>>;
+  readonly sectionStyles?: Partial<Record<MicrositeThemeSectionKey, SectionVisualStyle>>;
 }
 
 export interface ProjectHighlight {
@@ -41,6 +66,20 @@ export interface ProjectAmenity {
   readonly description?: string;
   readonly iconName?: string;
   readonly media?: MediaAsset;
+  /** Optional CSS object-position focal point (e.g. "50% 35%", "center top"). */
+  readonly focalPoint?: string;
+  /** Optional explicit ordering index for CMS sorting. */
+  readonly order?: number;
+}
+
+export interface LivingFramesSectionData {
+  readonly eyebrow?: string;
+  readonly headline?: string;
+  readonly subtitle?: string;
+  readonly description?: string;
+  readonly ctaLabel?: string;
+  readonly ctaHref?: string;
+  readonly slides: readonly ProjectAmenity[];
 }
 
 export interface ProjectSpecification {
@@ -53,6 +92,13 @@ export interface ProjectSpecification {
 export interface ProjectRegistration {
   readonly label: string;
   readonly reraNumber: string;
+  readonly jurisdiction?: string;
+  readonly authorityUrl?: string;
+  readonly applicabilityStatus?: ReraApplicabilityStatus;
+  readonly promoterName?: string;
+  readonly verificationDate?: string;
+  /** Admin-only verification note — stripped before public API responses. */
+  readonly verificationNote?: string;
 }
 
 export interface ProjectShowcase {
@@ -101,6 +147,15 @@ export interface ProjectHighlightsSectionData {
   readonly demoLabel?: string;
 }
 
+export interface ProjectSourceReference {
+  readonly id: string;
+  readonly field: string;
+  readonly pageNumber: number | string;
+  readonly excerpt: string;
+  readonly status: 'verified' | 'review' | 'conflict' | 'missing';
+  readonly note?: string;
+}
+
 /**
  * Core data-driven contract for an independent project microsite.
  * UI components consume this schema rather than hardcoding project copy.
@@ -112,6 +167,7 @@ export interface ProjectRecord {
   readonly subtitle: string;
   readonly summary: string;
   readonly overviewParagraphs?: readonly string[];
+  readonly developerName?: string;
   readonly category: ProjectCategory;
   readonly status: ProjectStatus;
   readonly locationLabel: string;
@@ -129,16 +185,27 @@ export interface ProjectRecord {
   readonly stats?: readonly ProjectStatItem[];
   readonly showcase?: ProjectShowcase;
   readonly amenities: readonly ProjectAmenity[];
+  readonly amenitiesSection?: Omit<LivingFramesSectionData, 'slides'>;
+  readonly environmentSection?: LivingFramesSectionData;
   readonly specifications: readonly ProjectSpecification[];
   readonly masterplanPreview?: ProjectMasterplanPreview;
   readonly masterplanInteractive?: MasterplanInteractiveConfig;
   readonly location?: ProjectLocationInfo;
   readonly theme?: ProjectTheme;
+  readonly enquiryPrompt?: ProjectEnquiryPromptConfig;
   readonly documents?: readonly import('./cms').ProjectDocument[];
+  /** Internal Admin-only brochure/source traceability. Stripped before public API responses. */
+  readonly sourceReferences?: readonly ProjectSourceReference[];
   readonly heroCtaLabel?: string;
   readonly secondaryCtaLabel?: string;
   readonly seo: SeoMeta;
   readonly published: boolean;
+  readonly publicationStatus?: 'draft' | 'published' | 'unpublished' | 'archived';
+  readonly hasUnpublishedChanges?: boolean;
+  readonly contentVersion?: number;
+  readonly publishedAt?: ISODateString;
+  readonly siteLocationId?: EntityId;
+  readonly publishedConnectivity?: import('./location').ConnectivityStudioDocument | null;
   readonly updatedAt: ISODateString;
   readonly isDemoData?: boolean;
   readonly featured?: boolean;

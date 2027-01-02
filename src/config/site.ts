@@ -11,9 +11,9 @@ export interface SiteMeta {
 
 export const siteMeta: SiteMeta = {
   name: appEnv.appName,
-  tagline: 'Reusable platform foundation for residential & plotted developments.',
-  version: '0.3.0',
-  phase: 'Phase 3',
-  phaseLabel: 'Interactive Masterplan',
-  modeLabel: appEnv.dataSource === 'demo' ? 'Local Demo Mode' : 'Configured',
+  tagline: 'Curated real estate development and mandate advisory.',
+  version: '1.0.0',
+  phase: 'Meraki',
+  phaseLabel: 'Real Estate Development & Mandate',
+  modeLabel: 'Meraki Prop Solutions',
 };

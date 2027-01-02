@@ -3,22 +3,21 @@
  * Keeping identifiers centralized avoids string drift when repositories are implemented.
  */
 export const SUPABASE_TABLES = {
-  companies: 'companies',
+  companySettings: 'company_settings',
   projects: 'projects',
-  projectAmenities: 'project_amenities',
-  projectSpecifications: 'project_specifications',
-  masterplans: 'masterplans',
-  masterplanUnits: 'masterplan_units',
-  locationLandmarks: 'location_landmarks',
-  leads: 'leads',
+  connectivityMaps: 'connectivity_maps',
+  connectivityDestinations: 'connectivity_destinations',
+  connectivityRoutes: 'connectivity_routes',
+  projectDocuments: 'project_documents',
   mediaAssets: 'media_assets',
-  userRoles: 'user_roles',
+  enquiries: 'enquiries',
+  documentDownloads: 'document_downloads',
+  auditEvents: 'audit_events',
 } as const;
 
 export const SUPABASE_BUCKETS = {
-  projectMedia: 'project-media',
-  brochures: 'project-brochures',
-  masterplans: 'masterplan-assets',
+  publicMedia: 'meraki-public-media',
+  privateDocs: 'meraki-private-docs',
 } as const;
 
 export type SupabaseTableName = (typeof SUPABASE_TABLES)[keyof typeof SUPABASE_TABLES];

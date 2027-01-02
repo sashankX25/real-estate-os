@@ -31,8 +31,8 @@ export interface ConnectivityAccordionProps {
 
 const MODE_LABEL: Record<ConnectivitySelectionMode, string> = {
   tour: 'Guided Tour',
-  preview: 'Hover Preview',
-  locked: 'Selection Locked',
+  preview: 'Preview',
+  locked: 'Selected',
   idle: 'Explore',
 };
 
@@ -246,9 +246,10 @@ export function ConnectivityAccordion({
                         {items.map((landmark, idx) => {
                           const isSelected = landmark.id === selectedLandmarkId;
                           const isHovered = landmark.id === hoveredLandmarkId;
-                          const Icon = landmark.icon
-                            ? LANDMARK_ICON_MAP[landmark.icon]
-                            : LANDMARK_ICON_MAP[meta.defaultIcon];
+                          const Icon =
+                            (landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : undefined) ??
+                            LANDMARK_ICON_MAP[meta.defaultIcon] ??
+                            LANDMARK_ICON_MAP['map-pin'];
 
                           return (
                             <motion.li

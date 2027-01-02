@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, ChevronLeft, ChevronRight, MapPin, X } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { LayeredImageCarousel } from '@/components/ui/LayeredImageCarousel';
 import { Section } from '@/components/ui/Section';
@@ -26,7 +25,6 @@ function formatStat(value: number, stat: ProjectStatItem): string {
 
 export function ProjectHighlightsSection({
   data,
-  isDemoData,
   sectionId = 'overview',
 }: ProjectHighlightsSectionProps) {
   const sectionRef = useRef<HTMLDivElement>(null);
@@ -150,9 +148,6 @@ export function ProjectHighlightsSection({
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
                 {data.eyebrow}
               </p>
-              {isDemoData && data.demoLabel ? (
-                <Badge tone="neutral">{data.demoLabel}</Badge>
-              ) : null}
             </div>
 
             <h2
@@ -198,7 +193,7 @@ export function ProjectHighlightsSection({
                   <div key={stat.id}>
                     <dd
                       data-hl-stat={idx}
-                      className="font-display text-3xl font-medium leading-none tracking-[-0.015em] text-brand sm:text-4xl"
+                      className="font-display text-3xl font-medium leading-none tracking-[-0.015em] text-ink sm:text-4xl"
                     >
                       {formatStat(stat.target, stat)}
                     </dd>
@@ -208,22 +203,34 @@ export function ProjectHighlightsSection({
               </dl>
             ) : null}
 
-            {/* Key highlights list */}
-            {data.highlights.length > 0 ? (
-              <ul
-                data-hl-reveal
-                className="mt-6 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"
-              >
-                {data.highlights.slice(0, 4).map((item) => (
-                  <li key={item.id} className="border-l-2 border-accent/60 pl-3">
-                    <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
-                      {item.label}
-                    </span>
-                    <span className="mt-0.5 block text-sm font-semibold text-ink">{item.value}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            {/* Key highlights list — deduplicated against animated statistics shown above */}
+            {(() => {
+              const statLabels = new Set(
+                (data.stats ?? []).map((s) => s.label.toLowerCase().replace(/[^a-z0-9]/g, '')),
+              );
+              const uniqueHighlights = data.highlights
+                .filter((item) => {
+                  const key = item.label.toLowerCase().replace(/[^a-z0-9]/g, '');
+                  return key.length > 0 && !statLabels.has(key);
+                })
+                .slice(0, 4);
+              if (uniqueHighlights.length === 0) return null;
+              return (
+                <ul
+                  data-hl-reveal
+                  className="mt-6 grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2"
+                >
+                  {uniqueHighlights.map((item) => (
+                    <li key={item.id} className="border-l-2 border-accent/65 pl-3">
+                      <span className="block font-mono text-[10px] uppercase tracking-[0.12em] text-ink-muted">
+                        {item.label}
+                      </span>
+                      <span className="mt-0.5 block text-sm font-semibold text-ink">{item.value}</span>
+                    </li>
+                  ))}
+                </ul>
+              );
+            })()}
 
             {/* Synchronised active slide note + CTA */}
             <div data-hl-reveal className="mt-7 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

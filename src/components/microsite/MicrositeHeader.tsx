@@ -6,6 +6,7 @@ import { Container } from '@/components/ui/Container';
 import { ROUTES } from '@/config/routes';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { MOTION_EASE } from '@/lib/motion';
+import { getSectionThemeStyle, hexToRgba, normalizeHexColor } from '@/lib/theme/colorTheme';
 import { cn } from '@/lib/utils';
 
 export interface MicrositeNavLink {
@@ -18,6 +19,7 @@ export interface MicrositeHeaderProps {
   readonly locationLabel?: string;
   readonly navItems: readonly MicrositeNavLink[];
   readonly ctaHref?: string;
+  readonly headerBg?: string;
 }
 
 export function MicrositeHeader({
@@ -25,6 +27,7 @@ export function MicrositeHeader({
   locationLabel,
   navItems,
   ctaHref = '#enquire',
+  headerBg,
 }: MicrositeHeaderProps) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -54,10 +57,16 @@ export function MicrositeHeader({
   }, [menuOpen]);
 
   const solid = scrolled || menuOpen;
+  const normHeaderBg = normalizeHexColor(headerBg);
+  const headerStyle =
+    solid && normHeaderBg
+      ? { ...getSectionThemeStyle(normHeaderBg), backgroundColor: hexToRgba(normHeaderBg, 0.96) }
+      : undefined;
 
   return (
     <>
       <header
+        style={headerStyle}
         className={cn(
           'fixed inset-x-0 top-0 z-50 transition-all duration-300',
           solid

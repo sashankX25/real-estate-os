@@ -54,11 +54,11 @@ export const SIMULATED_DEMO_OTP_CODE = '482910';
 
 export const MERAKI_BRAND_PRESET: CompanyProfile = {
   id: 'company-meraki',
-  legalName: 'Meraki Prop Solutions (Prepared Profile)',
+  legalName: 'Meraki Prop Solutions',
   brandName: 'Meraki Prop Solutions',
-  tagline: 'Mandate strategy, project marketing, and enduring residential addresses.',
+  tagline: 'Architecture grounded in land, longevity, and quiet restraint.',
   summary:
-    'Prepared CMS branding profile for Meraki Prop Solutions. Update verified legal name, logo, phone, email, address, and social profiles inside Company Settings before going live.',
+    'Curated real estate development, mandate advisory, and interactive project microsites. Configure verified company details inside Admin CMS → Company Settings.',
   metrics: [
     { id: 'area', label: 'Planned & Mandated Area', value: '—', unit: 'Update in CMS' },
     { id: 'families', label: 'Families Advised', value: '—', unit: 'Update in CMS' },
@@ -66,15 +66,15 @@ export const MERAKI_BRAND_PRESET: CompanyProfile = {
     { id: 'corridors', label: 'Active Markets', value: '—', unit: 'Update in CMS' },
   ],
   contact: {
-    phone: '+91 00000 00000',
-    email: 'hello@merakipropsolutions.invalid',
-    officeAddress: 'Add verified office address inside CMS Company Settings',
+    phone: '',
+    email: '',
+    officeAddress: '',
     socialLinks: [],
   },
   seo: {
     title: 'Meraki Prop Solutions — Real Estate Development & Mandate',
     description:
-      'Discover curated plotted developments, villas, and residential communities presented by Meraki Prop Solutions.',
+      'Curated real estate development, mandate advisory, and interactive project microsites by Meraki Prop Solutions.',
   },
   brandPreset: 'meraki',
   isDemoData: true,
@@ -261,8 +261,9 @@ export function buildDefaultConnectivityDocForProject(
     return SYLVAN_GROVE_STUDIO_DOCUMENT;
   }
   const now = new Date().toISOString();
+  const siteId = `site-${project.id}`;
   return {
-    version: 1,
+    version: 2,
     artwork: {
       id: `art-${project.id}`,
       projectId: project.id,
@@ -270,6 +271,7 @@ export function buildDefaultConnectivityDocForProject(
       width: 960,
       height: 600,
       projectLabel: project.name,
+      siteLocationId: siteId,
       projectPoint: { x: 0.48, y: 0.52 },
       primaryCorridorLabel: 'Primary Highway (Demo)',
       secondaryCorridorLabel: 'Arterial Road (Demo)',
@@ -280,8 +282,22 @@ export function buildDefaultConnectivityDocForProject(
     },
     destinations: [
       {
+        id: siteId,
+        projectId: project.id,
+        pinType: 'site_location',
+        name: project.name,
+        category: 'connectivity',
+        icon: 'map-pin',
+        position: { x: 0.48, y: 0.52 },
+        distanceVerified: false,
+        description: 'Primary project site location anchor. All destinations and routes originate here.',
+        isDemoData: true,
+        updatedAt: now,
+      },
+      {
         id: `${project.id}-lm-1`,
         projectId: project.id,
+        pinType: 'destination',
         name: 'Highway Interchange (Demo)',
         category: 'connectivity',
         icon: 'route',
@@ -300,6 +316,8 @@ export function buildDefaultConnectivityDocForProject(
         id: `${project.id}-rt-1`,
         projectId: project.id,
         name: 'Interchange Connector',
+        destinationId: `${project.id}-lm-1`,
+        originSiteLocationId: siteId,
         smoothing: 'balanced',
         smoothingScale: 1,
         colorToken: 'copper',
@@ -321,7 +339,21 @@ export function buildDefaultConnectivityDocForProject(
 export const ProjectsRepository = {
   list(): ProjectRecord[] {
     const stored = readJson<ProjectRecord[]>(STORAGE_KEYS.projects);
-    if (Array.isArray(stored) && stored.length > 0) return stored;
+    if (Array.isArray(stored) && stored.length > 0) {
+      const seedById = new Map(MICROSITE_PROJECTS.map((p) => [p.id, p]));
+      return stored.map((project) => {
+        const seed = seedById.get(project.id);
+        if (!seed) return project;
+        if (project.environmentSection !== undefined && project.amenitiesSection !== undefined) {
+          return project;
+        }
+        return {
+          ...project,
+          amenitiesSection: project.amenitiesSection ?? seed.amenitiesSection,
+          environmentSection: project.environmentSection ?? seed.environmentSection,
+        };
+      });
+    }
     return seedProjects();
   },
 
@@ -660,10 +692,26 @@ export const MediaLibraryRepository = {
 // ---------------------------------------------------------------------------
 // Company Settings Repository
 // ---------------------------------------------------------------------------
+function isUntouchedAranyaDefault(profile: CompanyProfile): boolean {
+  return (
+    profile.id === 'demo-company-01' &&
+    profile.brandName === 'Aranya Landmarks' &&
+    profile.contact?.email === 'enquiries@demo-example.invalid' &&
+    profile.contact?.phone === '+91 00000 00000' &&
+    !profile.logo
+  );
+}
+
 export const CompanySettingsRepository = {
   get(): CompanyProfile {
     const stored = readJson<CompanyProfile>(STORAGE_KEYS.company);
-    if (stored && stored.brandName) return stored;
+    if (stored && stored.brandName) {
+      if (isUntouchedAranyaDefault(stored)) {
+        writeJson(STORAGE_KEYS.company, MERAKI_BRAND_PRESET);
+        return MERAKI_BRAND_PRESET;
+      }
+      return stored;
+    }
     return DEMO_COMPANY_PROFILE;
   },
 

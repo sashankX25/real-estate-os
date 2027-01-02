@@ -5,6 +5,7 @@ import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Container } from '@/components/ui/Container';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { gsap, MOTION_EASE, withScrollMotion } from '@/lib/motion';
+import { getOnDarkMediaStyle } from '@/lib/theme/colorTheme';
 import type { ProjectRecord, ProjectStatus } from '@/types';
 
 const STATUS_META: Record<ProjectStatus, { readonly label: string; readonly tone: BadgeTone }> = {
@@ -49,6 +50,7 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
   return (
     <section
       ref={sectionRef}
+      style={getOnDarkMediaStyle()}
       aria-label={`${project.name} overview hero`}
       className="relative flex min-h-svh w-full items-end overflow-hidden bg-surface-deep text-ink-inverse"
     >
@@ -67,11 +69,11 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
 
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-surface-deep/90 via-surface-deep/45 to-surface-deep/35"
+        className="absolute inset-0 bg-gradient-to-t from-[#0D1A15]/92 via-[#0F1F19]/52 to-[#0F1F19]/38"
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-r from-surface-deep/70 via-surface-deep/20 to-transparent"
+        className="absolute inset-0 bg-gradient-to-r from-[#0D1A15]/78 via-[#0F1F19]/30 to-transparent"
       />
 
       <Container className="relative z-10 pb-16 pt-32 sm:pb-20 lg:pb-24">
@@ -84,21 +86,13 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
               className="flex flex-wrap items-center gap-2.5"
             >
               <Badge tone={status.tone}>{status.label}</Badge>
-              {project.isDemoData ? (
-                <Badge
-                  tone="neutral"
-                  className="border-ink-inverse/35 bg-surface-deep/55 text-ink-inverse/90 backdrop-blur-xs"
-                >
-                  Fictional Demo Project
-                </Badge>
-              ) : null}
             </motion.div>
 
             <motion.h1
               initial={reducedMotion ? false : { opacity: 0, y: 18 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.7, delay: 0.08, ease: MOTION_EASE.editorial }}
-              className="mt-5 font-display text-[2.75rem] font-medium leading-[1.03] tracking-[-0.02em] text-ink-inverse sm:text-6xl lg:text-[4.6rem]"
+              className="mt-5 font-display text-[2.75rem] font-medium leading-[1.03] tracking-[-0.02em] text-[#FAF8F4] drop-shadow-[0_2px_18px_rgba(10,18,14,0.45)] sm:text-6xl lg:text-[4.6rem]"
             >
               {project.name}
             </motion.h1>
@@ -107,9 +101,9 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
               initial={reducedMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, delay: 0.14, ease: MOTION_EASE.editorial }}
-              className="mt-4 inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-accent-soft"
+              className="mt-4 inline-flex items-center gap-2 font-mono text-xs uppercase tracking-[0.12em] text-[#F0E8DA] drop-shadow-[0_1px_10px_rgba(10,18,14,0.45)]"
             >
-              <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <MapPin className="h-4 w-4 shrink-0 text-[#E0A07D]" aria-hidden="true" />
               <span>{project.locationLabel}</span>
             </motion.p>
 
@@ -117,7 +111,7 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
               initial={reducedMotion ? false : { opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.65, delay: 0.2, ease: MOTION_EASE.editorial }}
-              className="mt-5 max-w-xl text-base leading-relaxed text-ink-inverse/85 sm:text-lg"
+              className="mt-5 max-w-xl text-base leading-relaxed text-[#E9ECE8] sm:text-lg"
             >
               {project.subtitle}
             </motion.p>
@@ -130,7 +124,7 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
             >
               <a
                 href="#enquire"
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-sm bg-canvas px-6 text-xs font-semibold uppercase tracking-[0.14em] text-brand transition-colors hover:bg-accent-soft"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-sm bg-[#FAF8F4] px-6 text-xs font-semibold uppercase tracking-[0.14em] text-[#1A3128] transition-colors hover:bg-[#F0E8DA]"
               >
                 <span>Enquire Now</span>
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -138,7 +132,7 @@ export function MicrositeHero({ project }: MicrositeHeroProps) {
 
               <a
                 href="#overview"
-                className="inline-flex h-12 items-center justify-center rounded-sm border border-ink-inverse/45 bg-surface-deep/25 px-6 text-xs font-medium uppercase tracking-[0.14em] text-ink-inverse backdrop-blur-xs transition-colors hover:border-ink-inverse hover:bg-ink-inverse/10"
+                className="inline-flex h-12 items-center justify-center rounded-sm border border-[#FAF8F4]/55 bg-[#0F1F19]/40 px-6 text-xs font-medium uppercase tracking-[0.14em] text-[#FAF8F4] backdrop-blur-xs transition-colors hover:border-[#FAF8F4] hover:bg-[#FAF8F4]/15"
               >
                 Explore Details
               </a>

@@ -21,7 +21,6 @@ import {
   RotateCcw,
   X,
 } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import {
   LANDMARK_CATEGORY_META,
   resolveLandmarkPosition,
@@ -53,6 +52,8 @@ export interface ConnectivitySvgMapProps {
   readonly onToggleFullscreen?: () => void;
   readonly isDemoData?: boolean;
   readonly replayKey?: number;
+  readonly variant?: 'default' | 'editorial';
+  readonly hideDock?: boolean;
 }
 
 const MIN_ZOOM = 1;
@@ -116,9 +117,11 @@ export function ConnectivitySvgMap({
   onUnlockAndResume,
   isFullscreen = false,
   onToggleFullscreen,
-  isDemoData = true,
   replayKey = 0,
+  variant = 'default',
+  hideDock = false,
 }: ConnectivitySvgMapProps) {
+  const isEditorial = variant === 'editorial';
   const viewportRef = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion();
 
@@ -154,6 +157,11 @@ export function ConnectivitySvgMap({
             height,
             activeLandmark.routeSmoothingScale ?? 1,
           );
+        }
+        // Studio-managed landmarks with missing/unlinked/<2 waypoint routes must NEVER
+        // silently draw a fabricated direct Point A -> Point B connector.
+        if (activeLandmark.routeStatus !== undefined) {
+          return null;
         }
         const norm = resolveLandmarkPosition(
           activeLandmark,
@@ -264,7 +272,10 @@ export function ConnectivitySvgMap({
 
   const renderDockContent = (landmark: LocationLandmark, fullscreenCompact = false) => {
     const meta = LANDMARK_CATEGORY_META[landmark.category];
-    const Icon = landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : LANDMARK_ICON_MAP[meta.defaultIcon];
+    const Icon =
+      (landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : undefined) ??
+      LANDMARK_ICON_MAP[meta.defaultIcon] ??
+      LANDMARK_ICON_MAP['map-pin'];
 
     return (
       <div
@@ -297,7 +308,7 @@ export function ConnectivitySvgMap({
               ) : effectiveMode === 'locked' ? (
                 <span className="inline-flex items-center gap-0.5 rounded-xs bg-accent-soft px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-[0.08em] text-accent">
                   <Lock className="h-2.5 w-2.5" aria-hidden="true" />
-                  Locked
+                  Selected
                 </span>
               ) : null}
               {landmark.distanceVerified ? (
@@ -305,10 +316,6 @@ export function ConnectivitySvgMap({
                   <CheckCircle2 className="h-2.5 w-2.5" aria-hidden="true" />
                   Verified
                 </span>
-              ) : isDemoData ? (
-                <Badge tone="neutral" className="py-0 text-[9px]">
-                  Demo
-                </Badge>
               ) : null}
             </div>
             <h3 className="mt-0.5 font-display text-[22px] font-medium leading-tight text-ink">
@@ -365,25 +372,37 @@ export function ConnectivitySvgMap({
 
   return (
     <div
-      className={`relative flex flex-col overflow-hidden rounded-sm border border-border-strong bg-[#F4EFE4] shadow-sm ${
-        isFullscreen ? 'h-full w-full' : 'w-full'
-      }`}
+      className={`relative flex flex-col overflow-hidden ${
+        isEditorial
+          ? 'rounded-sm border border-[#E5DEC9]/75 bg-[#F5F1E8]'
+          : 'rounded-sm border border-border-strong bg-[#F4EFE4] shadow-sm'
+      } ${isFullscreen ? 'h-full w-full' : 'w-full'}`}
     >
       {/* Top map toolbar (docked above SVG on mobile to keep top markers unobstructed; floating on sm+) */}
-      <div className="relative z-20 flex items-center justify-between gap-2 border-b border-border bg-[#F7F3EA] px-2.5 py-2 sm:pointer-events-none sm:absolute sm:inset-x-0 sm:top-0 sm:border-b-0 sm:bg-transparent sm:p-3.5">
-        <div className="pointer-events-auto inline-flex shrink-0 items-center gap-1.5 rounded-sm border border-border-strong/85 bg-canvas/94 px-2.5 py-1.5 shadow-xs backdrop-blur-xs sm:px-3">
+      <div
+        className={`relative z-20 flex items-center justify-between gap-2 px-2.5 py-2 sm:pointer-events-none sm:absolute sm:inset-x-0 sm:top-0 sm:border-b-0 sm:bg-transparent sm:p-3.5 ${
+          isEditorial
+            ? 'border-b border-[#E5DEC9]/75 bg-[#FAF8F4]'
+            : 'border-b border-border bg-[#F7F3EA]'
+        }`}
+      >
+        <div
+          className={`pointer-events-auto inline-flex shrink-0 items-center gap-1.5 rounded-sm px-2.5 py-1.5 backdrop-blur-xs sm:px-3 ${
+            isEditorial
+              ? 'border border-[#DDD4C2]/80 bg-[#FAF8F4]/90'
+              : 'border border-border-strong/85 bg-canvas/94 shadow-xs'
+          }`}
+        >
           <span
-            className="h-2 w-2 shrink-0 rounded-full"
-            style={{ backgroundColor: mapConfig.artworkUrl ? '#1F553E' : '#8C5C1C' }}
+            className="h-1.5 w-1.5 shrink-0 rounded-full"
+            style={{ backgroundColor: mapConfig.artworkUrl ? '#1A3128' : '#7B5822' }}
             aria-hidden="true"
           />
-          <span className="font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-ink sm:hidden">
-            {mapConfig.artworkUrl ? 'Custom Map' : 'Demo Map'}
+          <span className="font-mono text-[9.5px] font-medium uppercase tracking-[0.12em] text-[#1A3128] sm:hidden">
+            Location Map
           </span>
-          <span className="hidden font-mono text-[10px] font-medium uppercase tracking-[0.12em] text-ink sm:inline">
-            {mapConfig.artworkUrl
-              ? 'Custom Map Artwork · Normalized Overlay'
-              : 'Illustrative Regional Map · Demo'}
+          <span className="hidden font-mono text-[9.5px] font-medium uppercase tracking-[0.14em] text-[#1A3128]/90 sm:inline">
+            Location Map · Not to Scale
           </span>
         </div>
 
@@ -391,7 +410,11 @@ export function ConnectivitySvgMap({
           <div
             role="group"
             aria-label="Map zoom controls"
-            className="inline-flex items-center rounded-sm border border-border-strong/85 bg-canvas/95 p-0.5 shadow-xs backdrop-blur-xs"
+            className={`inline-flex items-center rounded-sm p-0.5 backdrop-blur-xs ${
+              isEditorial
+                ? 'border border-[#DDD4C2]/85 bg-[#FAF8F4]/92'
+                : 'border border-border-strong/85 bg-canvas/95 shadow-xs'
+            }`}
           >
             <button
               type="button"
@@ -404,11 +427,11 @@ export function ConnectivitySvgMap({
               }
               disabled={zoom <= MIN_ZOOM}
               aria-label="Zoom out map"
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs text-ink transition-colors hover:bg-[#F2EFE8] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Minus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <span className="hidden min-w-[2.9rem] text-center font-mono text-[11px] font-medium text-ink tabular-nums sm:inline">
+            <span className="hidden min-w-[2.9rem] text-center font-mono text-[10.5px] font-medium text-ink tabular-nums sm:inline">
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -418,7 +441,7 @@ export function ConnectivitySvgMap({
               }
               disabled={zoom >= MAX_ZOOM}
               aria-label="Zoom in map"
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs text-ink transition-colors hover:bg-[#F2EFE8] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -428,7 +451,7 @@ export function ConnectivitySvgMap({
                 onClick={handleFitActive}
                 aria-label="Fit selected route in view"
                 title="Fit selected route"
-                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs border-l border-border text-ink-secondary transition-colors hover:bg-surface-muted hover:text-brand"
+                className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs border-l border-[#E4DDD0] text-ink-secondary transition-colors hover:bg-[#F2EFE8] hover:text-[#1A3128]"
               >
                 <Focus className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -441,7 +464,7 @@ export function ConnectivitySvgMap({
               }}
               disabled={zoom === 1 && pan.x === 0 && pan.y === 0}
               aria-label="Reset map view"
-              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs border-l border-border text-ink-secondary transition-colors hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-xs border-l border-[#E4DDD0] text-ink-secondary transition-colors hover:bg-[#F2EFE8] hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -452,7 +475,11 @@ export function ConnectivitySvgMap({
               type="button"
               onClick={onToggleFullscreen}
               aria-label={isFullscreen ? 'Exit fullscreen map' : 'Open fullscreen map'}
-              className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm border border-border-strong/85 bg-canvas/95 text-ink shadow-xs backdrop-blur-xs transition-colors hover:bg-brand hover:text-ink-inverse"
+              className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-sm text-ink backdrop-blur-xs transition-colors hover:bg-[#1A3128] hover:text-[#FAF8F4] ${
+                isEditorial
+                  ? 'border border-[#DDD4C2]/85 bg-[#FAF8F4]/92'
+                  : 'border border-border-strong/85 bg-canvas/95 shadow-xs'
+              }`}
             >
               {isFullscreen ? (
                 <Minimize2 className="h-4 w-4" aria-hidden="true" />
@@ -518,19 +545,22 @@ export function ConnectivitySvgMap({
                           height,
                           lm.routeSmoothingScale ?? 1,
                         )
-                      : resolveRoutePath(
-                          lm,
-                          originPx,
-                          (() => {
-                            const norm = resolveLandmarkPosition(
-                              lm,
-                              idx,
-                              landmarks.length,
-                              mapConfig.projectPoint,
-                            );
-                            return { x: norm.x * width, y: norm.y * height };
-                          })(),
-                        );
+                      : lm.routeStatus !== undefined
+                        ? null
+                        : resolveRoutePath(
+                            lm,
+                            originPx,
+                            (() => {
+                              const norm = resolveLandmarkPosition(
+                                lm,
+                                idx,
+                                landmarks.length,
+                                mapConfig.projectPoint,
+                              );
+                              return { x: norm.x * width, y: norm.y * height };
+                            })(),
+                          );
+                  if (!path) return null;
                   return (
                     <path
                       key={`dim-${lm.id}`}
@@ -541,6 +571,7 @@ export function ConnectivitySvgMap({
                       strokeOpacity="0.22"
                       strokeDasharray="4 6"
                       strokeLinecap="round"
+                      strokeLinejoin="round"
                     />
                   );
                 })
@@ -556,6 +587,7 @@ export function ConnectivitySvgMap({
                   stroke={isPreviewingHover ? '#4E6B80' : '#C99A44'}
                   strokeWidth="12"
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                   strokeOpacity={isPreviewingHover ? 0.24 : 0.34}
                   className={reducedMotion ? undefined : 're-route-draw'}
                 />
@@ -566,6 +598,7 @@ export function ConnectivitySvgMap({
                   stroke={isPreviewingHover ? '#2E4C61' : '#9B6E1F'}
                   strokeWidth={isPreviewingHover ? '4.2' : '4.8'}
                   strokeLinecap="round"
+                  strokeLinejoin="round"
                   className={reducedMotion ? undefined : 're-route-draw'}
                 />
                 {!reducedMotion ? (
@@ -576,6 +609,7 @@ export function ConnectivitySvgMap({
                     stroke="#FAF8F4"
                     strokeWidth="2.3"
                     strokeLinecap="round"
+                    strokeLinejoin="round"
                     strokeOpacity="0.92"
                     className="re-route-travel"
                   />
@@ -586,9 +620,10 @@ export function ConnectivitySvgMap({
             {/* Meaningful Icon Landmark Markers with non-overlapping destination labels */}
             {landmarks.map((landmark, index) => {
               const meta = LANDMARK_CATEGORY_META[landmark.category];
-              const Icon = landmark.icon
-                ? LANDMARK_ICON_MAP[landmark.icon]
-                : LANDMARK_ICON_MAP[meta.defaultIcon];
+              const Icon =
+                (landmark.icon ? LANDMARK_ICON_MAP[landmark.icon] : undefined) ??
+                LANDMARK_ICON_MAP[meta.defaultIcon] ??
+                LANDMARK_ICON_MAP['map-pin'];
               const norm = resolveLandmarkPosition(
                 landmark,
                 index,
@@ -849,8 +884,14 @@ export function ConnectivitySvgMap({
       </div>
 
       {/* Unified bottom destination information dock (never obscures map markers on desktop or mobile) */}
-      {!isFullscreen ? (
-        <div className="border-t border-border-strong bg-[#FCFBF7] px-4 py-3.5 sm:px-5 sm:py-4">
+      {!isFullscreen && !hideDock ? (
+        <div
+          className={
+            isEditorial
+              ? 'border-t border-[#E5DEC9] bg-[#FAF8F4] px-4 py-3.5 sm:px-5 sm:py-4'
+              : 'border-t border-border-strong bg-[#FCFBF7] px-4 py-3.5 sm:px-5 sm:py-4'
+          }
+        >
           <AnimatePresence mode="wait">
             {activeLandmark ? (
               <motion.div
@@ -867,7 +908,7 @@ export function ConnectivitySvgMap({
             ) : (
               <p className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.1em] text-ink-secondary">
                 <MapPin className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                <span>Hover a marker or row to preview · Click to lock</span>
+                <span>Select a destination to view its route and travel time.</span>
               </p>
             )}
           </AnimatePresence>

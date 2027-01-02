@@ -96,7 +96,7 @@
 .re-route-draw {
   stroke-dasharray: 1;
   stroke-dashoffset: 0;
-  animation: re-draw-route 780ms var(--re-ease-out) both;
+  animation: re-draw-route 900ms linear both;
 }
 
 @keyframes re-route-travel {
@@ -132,6 +132,95 @@
   transform-box: fill-box;
   transform-origin: center;
   animation: re-dest-pulse 2s var(--re-ease-out) infinite;
+}
+
+/* Scoped CMS background override: applies cleanly to the section shell without clobbering nested cards */
+.re-themed-section > section {
+  background-color: var(--re-section-bg) !important;
+  color: var(--re-ink) !important;
+}
+
+.re-themed-section[data-surface='dark'] > section {
+  --re-ink-inverse: #faf8f4;
+  --re-ink-inverse-muted: #d4dad4;
+  --re-border-inverse: rgba(250, 248, 244, 0.26);
+}
+
+.re-themed-section[data-surface='dark'] .bg-brand {
+  background-color: var(--re-cta-bg);
+  color: var(--re-cta-ink);
+}
+
+.re-themed-section[data-surface='dark'] .bg-brand:hover {
+  background-color: #ebe5d9;
+}
+
+/* Default deep sections stay on-dark unless overridden by a light CMS theme */
+section.bg-surface-deep:not(.re-themed-section[data-surface='light'] > section):not([data-surface='light']) {
+  --re-ink: #faf8f4;
+  --re-ink-secondary: #dce2dc;
+  --re-ink-muted: #c4cec5;
+  --re-ink-inverse: #faf8f4;
+  --re-ink-inverse-muted: #d4dad4;
+  --re-accent: #e0a07d;
+  --re-accent-soft: #f0e8da;
+  --re-border: rgba(250, 248, 244, 0.22);
+  --re-border-inverse: rgba(250, 248, 244, 0.24);
+}
+
+/* Scoped per-zone typography & interactive overrides from Appearance & Themes Studio */
+.re-themed-section[data-has-typo='true'] > section h1,
+.re-themed-section[data-has-typo='true'] > section h2 {
+  font-family: var(--re-section-heading-font, var(--re-font-display));
+  font-weight: var(--re-section-h-weight, inherit);
+  line-height: var(--re-section-h-lh, inherit);
+  letter-spacing: var(--re-section-h-ls, inherit);
+  text-transform: var(--re-section-h-transform, inherit);
+  text-align: var(--re-section-align, inherit);
+  font-size: var(--re-h-size-mobile, inherit);
+}
+
+@media (min-width: 640px) {
+  .re-themed-section[data-has-typo='true'] > section h1,
+  .re-themed-section[data-has-typo='true'] > section h2 {
+    font-size: var(--re-h-size-tablet, var(--re-h-size-desktop, inherit));
+  }
+}
+
+@media (min-width: 1024px) {
+  .re-themed-section[data-has-typo='true'] > section h1,
+  .re-themed-section[data-has-typo='true'] > section h2 {
+    font-size: var(--re-h-size-desktop, inherit);
+  }
+}
+
+.re-themed-section[data-has-typo='true'] > section p:not(.font-mono) {
+  font-size: var(--re-b-size-mobile, inherit);
+}
+
+@media (min-width: 640px) {
+  .re-themed-section[data-has-typo='true'] > section p:not(.font-mono) {
+    font-size: var(--re-b-size-tablet, var(--re-b-size-desktop, inherit));
+  }
+}
+
+@media (min-width: 1024px) {
+  .re-themed-section[data-has-typo='true'] > section p:not(.font-mono) {
+    font-size: var(--re-b-size-desktop, inherit);
+  }
+}
+
+.re-themed-section > section :focus-visible {
+  outline-color: var(--re-focus-color, var(--re-accent));
+}
+
+.re-themed-section[data-treatment='flat'] > section {
+  border-color: transparent !important;
+  box-shadow: none !important;
+}
+
+.re-themed-section[data-treatment='elevated'] > section {
+  box-shadow: var(--re-shadow-md);
 }
 
 /* Global reduced-motion respect across CSS animations, transitions, and smooth scroll */

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUpRight } from 'lucide-react';
 import { Container } from '@/components/ui/Container';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { gsap, MOTION_EASE, withScrollMotion } from '@/lib/motion';
+import { getOnDarkMediaStyle } from '@/lib/theme/colorTheme';
 
 export interface HeroSectionProps {
   readonly eyebrow: string;
@@ -18,6 +19,8 @@ export interface HeroSectionProps {
     readonly height: number;
   };
   readonly caption?: string;
+  readonly focalPoint?: string;
+  readonly overlayOpacity?: number;
 }
 
 export function HeroSection({
@@ -28,6 +31,8 @@ export function HeroSection({
   secondaryCta,
   image,
   caption,
+  focalPoint = '50% 50%',
+  overlayOpacity = 0.6,
 }: HeroSectionProps) {
   const heroRef = useRef<HTMLElement>(null);
   const bgRef = useRef<HTMLImageElement>(null);
@@ -54,9 +59,12 @@ export function HeroSection({
     });
   }, []);
 
+  const clampedOverlay = Math.min(0.95, Math.max(0.2, overlayOpacity));
+
   return (
     <section
       ref={heroRef}
+      style={getOnDarkMediaStyle()}
       aria-label="Hero"
       className="relative flex min-h-svh w-full items-end overflow-hidden bg-surface-deep text-ink-inverse"
     >
@@ -69,17 +77,20 @@ export function HeroSection({
         height={image.height}
         decoding="async"
         fetchPriority="high"
-        className="absolute inset-0 h-full w-full object-cover object-center will-change-transform"
+        style={{ objectPosition: focalPoint }}
+        className="absolute inset-0 h-full w-full object-cover will-change-transform"
       />
 
       {/* Restrained architectural scrims for strong text contrast */}
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-t from-surface-deep/90 via-surface-deep/40 to-surface-deep/35"
+        style={{ opacity: clampedOverlay / 0.6 }}
+        className="absolute inset-0 bg-gradient-to-t from-[#0D1A15]/92 via-[#0F1F19]/46 to-[#0F1F19]/38"
       />
       <div
         aria-hidden="true"
-        className="absolute inset-0 bg-gradient-to-r from-surface-deep/70 via-surface-deep/20 to-transparent"
+        style={{ opacity: clampedOverlay / 0.6 }}
+        className="absolute inset-0 bg-gradient-to-r from-[#0D1A15]/75 via-[#0F1F19]/24 to-transparent"
       />
 
       <Container className="relative z-10 pb-16 pt-32 sm:pb-20 lg:pb-24">
@@ -89,7 +100,7 @@ export function HeroSection({
               initial={reducedMotion ? false : { opacity: 0, y: 14 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6, ease: MOTION_EASE.editorial }}
-              className="font-mono text-[11px] uppercase tracking-[0.2em] text-accent-soft"
+              className="font-mono text-[11px] uppercase tracking-[0.2em] text-[#F0E8DA] drop-shadow-[0_1px_10px_rgba(10,18,14,0.45)]"
             >
               {eyebrow}
             </motion.p>
@@ -98,7 +109,7 @@ export function HeroSection({
               initial={reducedMotion ? false : { opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.72, delay: 0.08, ease: MOTION_EASE.editorial }}
-              className="mt-5 font-display text-[2.75rem] font-medium leading-[1.03] tracking-[-0.02em] text-ink-inverse sm:text-6xl lg:text-[4.65rem]"
+              className="mt-5 font-display text-[2.75rem] font-medium leading-[1.03] tracking-[-0.02em] text-[#FAF8F4] drop-shadow-[0_2px_18px_rgba(10,18,14,0.45)] sm:text-6xl lg:text-[4.65rem]"
             >
               {headline}
             </motion.h1>
@@ -107,7 +118,7 @@ export function HeroSection({
               initial={reducedMotion ? false : { opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.65, delay: 0.16, ease: MOTION_EASE.editorial }}
-              className="mt-6 max-w-xl text-base leading-relaxed text-ink-inverse/85 sm:text-lg"
+              className="mt-6 max-w-xl text-base leading-relaxed text-[#E9ECE8] sm:text-lg"
             >
               {subheadline}
             </motion.p>
@@ -120,7 +131,7 @@ export function HeroSection({
             >
               <a
                 href={primaryCta.href}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-sm bg-canvas px-6 text-xs font-semibold uppercase tracking-[0.14em] text-brand transition-colors hover:bg-accent-soft"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-sm bg-[#FAF8F4] px-6 text-xs font-semibold uppercase tracking-[0.14em] text-[#1A3128] transition-colors hover:bg-[#F0E8DA]"
               >
                 <span>{primaryCta.label}</span>
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
@@ -128,7 +139,7 @@ export function HeroSection({
 
               <a
                 href={secondaryCta.href}
-                className="inline-flex h-12 items-center justify-center gap-2 rounded-sm border border-ink-inverse/45 bg-surface-deep/25 px-6 text-xs font-medium uppercase tracking-[0.14em] text-ink-inverse backdrop-blur-xs transition-colors hover:border-ink-inverse hover:bg-ink-inverse/10"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-sm border border-[#FAF8F4]/55 bg-[#0F1F19]/40 px-6 text-xs font-medium uppercase tracking-[0.14em] text-[#FAF8F4] backdrop-blur-xs transition-colors hover:border-[#FAF8F4] hover:bg-[#FAF8F4]/15"
               >
                 <span>{secondaryCta.label}</span>
               </a>

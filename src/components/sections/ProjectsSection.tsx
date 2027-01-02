@@ -37,9 +37,15 @@ const CATEGORY_LABEL: Record<ProjectCategory, string> = {
 
 export interface ProjectsSectionProps {
   readonly projects: readonly ProjectRecord[];
+  readonly eyebrow?: string;
+  readonly headline?: string;
 }
 
-export function ProjectsSection({ projects }: ProjectsSectionProps) {
+export function ProjectsSection({
+  projects,
+  eyebrow = 'Selected Portfolio',
+  headline = 'Developments curated for lasting value.',
+}: ProjectsSectionProps) {
   const navigate = useNavigate();
   const reducedMotion = useReducedMotion();
   const count = projects.length;
@@ -102,15 +108,14 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           <div className="max-w-2xl">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-              Selected Portfolio
+              {eyebrow}
             </p>
             <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
-              Developments curated for lasting value.
+              {headline}
             </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 self-start sm:self-end">
-            <Badge tone="neutral">Illustrative Demo Portfolio</Badge>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -186,7 +191,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                 aria-expanded={active}
                 aria-label={
                   active
-                    ? `${project.name} — active project. Click to open microsite.`
+                    ? `${project.name} — active project. Click to explore project.`
                     : `Expand ${project.name}`
                 }
                 onClick={() => handlePanelClick(project, index)}
@@ -263,7 +268,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                       <div className="flex flex-wrap items-center gap-2">
                         <Badge tone={status.tone}>{status.label}</Badge>
                         {project.featured ? (
-                          <Badge tone="accent">Featured Demo</Badge>
+                          <Badge tone="accent">Featured</Badge>
                         ) : null}
                       </div>
 
@@ -292,9 +297,9 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                         <Link
                           to={micrositeUrl}
                           onClick={(event) => event.stopPropagation()}
-                          className="inline-flex h-10 items-center gap-2 rounded-sm bg-canvas px-4 text-xs font-semibold uppercase tracking-[0.12em] text-brand transition-colors hover:bg-accent-soft"
+                          className="inline-flex h-10 items-center gap-2 rounded-sm bg-[#FAF8F4] px-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#1A3128] transition-colors hover:bg-[#F0E8DA]"
                         >
-                          <span>Explore Microsite</span>
+                          <span>Explore Project</span>
                           <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                         </Link>
                       </div>
@@ -322,7 +327,7 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
               return (
                 <article
                   key={project.id}
-                  className="relative flex w-[84vw] max-w-[340px] shrink-0 snap-center flex-col overflow-hidden rounded-sm border border-border bg-surface-deep text-ink-inverse"
+                  className="relative flex w-[84vw] max-w-[340px] shrink-0 snap-center flex-col overflow-hidden rounded-sm border border-border bg-surface-deep text-[#FAF8F4]"
                 >
                   <div className="relative h-[380px] w-full">
                     {project.heroMedia ? (
@@ -338,30 +343,30 @@ export function ProjectsSection({ projects }: ProjectsSectionProps) {
                     ) : null}
                     <div
                       aria-hidden="true"
-                      className="absolute inset-0 bg-gradient-to-t from-surface-deep/92 via-surface-deep/35 to-surface-deep/20"
+                      className="absolute inset-0 bg-gradient-to-t from-[#0D1A15]/92 via-[#0F1F19]/40 to-[#0F1F19]/22"
                     />
-                    <span className="absolute left-4 top-4 font-mono text-[11px] font-medium tracking-[0.16em] text-accent-soft">
+                    <span className="absolute left-4 top-4 font-mono text-[11px] font-medium tracking-[0.16em] text-[#F0E8DA]">
                       {String(index + 1).padStart(2, '0')}
                     </span>
                     <div className="absolute right-4 top-4">
                       <Badge tone={status.tone}>{status.label}</Badge>
                     </div>
                     <div className="absolute inset-x-0 bottom-0 p-5">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-accent-soft">
+                      <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-[#F0E8DA]">
                         {CATEGORY_LABEL[project.category]}
                       </p>
-                      <h3 className="mt-1.5 font-display text-3xl font-medium leading-tight text-ink-inverse">
+                      <h3 className="mt-1.5 font-display text-3xl font-medium leading-tight text-[#FAF8F4]">
                         {project.name}
                       </h3>
-                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-ink-inverse/85">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 text-accent-soft" aria-hidden="true" />
+                      <p className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-[#E9ECE8]">
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-[#E0A07D]" aria-hidden="true" />
                         <span>{project.locationLabel}</span>
                       </p>
                       <Link
                         to={micrositeUrl}
-                        className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm bg-canvas px-4 text-xs font-semibold uppercase tracking-[0.12em] text-brand"
+                        className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-sm bg-[#FAF8F4] px-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#1A3128]"
                       >
-                        <span>Explore Microsite</span>
+                        <span>Explore Project</span>
                         <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
                       </Link>
                     </div>

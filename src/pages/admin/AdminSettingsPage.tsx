@@ -1,77 +1,260 @@
-import { useState } from 'react';
-import { CheckCircle2, Image as ImageIcon, Plus, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Database,
+  Download,
+  Image as ImageIcon,
+  Loader2,
+  Plus,
+  Save,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
 import { Badge, Button, Surface } from '@/components/ui';
 import { useDocumentMeta } from '@/hooks';
-import { CompanySettingsRepository, MERAKI_BRAND_PRESET } from '@/lib/cms';
-import type { CompanyProfile } from '@/types';
+import { AdminCmsApi, fileToBase64 } from '@/lib/api/cmsClient';
+import { MERAKI_BRAND_PRESET, ProjectsRepository } from '@/lib/cms';
+import { getArtworkBlob, artworkBlobKeyForProject, loadStudioDocumentLocal } from '@/lib/connectivity';
+import type { CompanyProfile, ConnectivityStudioDocument } from '@/types';
+import { LegalSettingsPanel } from '@/components/admin/LegalSettingsPanel';
 import { MediaPickerModal } from './AdminMediaLibraryPage';
 
 export function AdminSettingsPage() {
   useDocumentMeta({
-    title: 'Company Settings — Real Estate OS CMS',
-    description: 'Manage brand identity, Meraki Prop Solutions preset, contact details, social links, and SEO.',
+    title: 'Company Settings — Meraki Prop Solutions CMS',
+    description: 'Manage shared brand identity, contact details, social links, SEO, and legacy local data migration.',
   });
 
-  const [company, setCompany] = useState<CompanyProfile>(() => CompanySettingsRepository.get());
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [company, setCompany] = useState<CompanyProfile>(MERAKI_BRAND_PRESET);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [migrating, setMigrating] = useState(false);
+  const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    void AdminCmsApi.getCompany().then((res) => {
+      if (cancelled) return;
+      if (!res.ok) {
+        setFeedback({ kind: 'error', text: res.error });
+      } else if (res.company) {
+        setCompany(res.company);
+      }
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const inputClass =
     'mt-1 block w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/25';
 
-  const handleSave = () => {
-    CompanySettingsRepository.save({ ...company, brandPreset: 'custom' });
-    setFeedback('Saved company settings locally (reflected immediately on the public site).');
+  const handleSave = async (override?: CompanyProfile) => {
+    const target = override ?? { ...company, brandPreset: 'custom' as const };
+    setSaving(true);
+    const res = await AdminCmsApi.saveCompany(target, true);
+    setSaving(false);
+    if (!res.ok) {
+      setFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setCompany(res.company);
+    setFeedback({
+      kind: 'success',
+      text: 'Saved and published company settings to the shared database.',
+    });
   };
 
   const applyMerakiPreset = () => {
     setCompany(MERAKI_BRAND_PRESET);
-    CompanySettingsRepository.applyPreset('meraki');
-    setFeedback('Applied prepared Meraki Prop Solutions branding profile.');
+    void handleSave(MERAKI_BRAND_PRESET);
   };
 
-  const handleReset = () => {
-    CompanySettingsRepository.reset();
-    setCompany(CompanySettingsRepository.get());
-    setFeedback('Reset company settings back to Aranya Landmarks demo profile.');
+  const collectLegacyLocalBundle = async () => {
+    const localProjects = ProjectsRepository.list();
+    let localCompany: CompanyProfile | null = null;
+    try {
+      const raw = window.localStorage.getItem('reos.cms.v1.company');
+      if (raw) localCompany = JSON.parse(raw) as CompanyProfile;
+    } catch {
+      localCompany = null;
+    }
+
+    const connectivityDocs: Array<{
+      projectId: string;
+      doc: ConnectivityStudioDocument;
+      artworkBase64?: string | null;
+      artworkMimeType?: string | null;
+      publishIfProjectLive?: boolean;
+    }> = [];
+
+    for (const p of localProjects) {
+      const hasSaved = Boolean(
+        window.localStorage.getItem(`reos.connectivity.v1.${p.id}.artwork`) ||
+          window.localStorage.getItem(`reos.connectivity.v1.${p.id}.destinations`) ||
+          window.localStorage.getItem(`reos.connectivity.v1.${p.id}.routes`),
+      );
+      if (!hasSaved) continue;
+      const fallback: ConnectivityStudioDocument = {
+        version: 2,
+        artwork: {
+          id: `art-${p.id}`,
+          projectId: p.id,
+          name: `${p.name} Map`,
+          width: 960,
+          height: 600,
+          projectLabel: p.name,
+          projectPoint: { x: 0.46, y: 0.52 },
+          isDemoData: Boolean(p.isDemoData),
+          updatedAt: new Date().toISOString(),
+        },
+        destinations: [],
+        routes: [],
+      };
+      const doc = loadStudioDocumentLocal(p.id, fallback);
+      let artworkBase64: string | null = null;
+      let artworkMimeType: string | null = null;
+      const blobKey = doc.artwork.artworkBlobKey || artworkBlobKeyForProject(p.id);
+      const blob = await getArtworkBlob(blobKey);
+      if (blob) {
+        artworkBase64 = await fileToBase64(blob);
+        artworkMimeType = blob.type || doc.artwork.mimeType || 'image/png';
+      }
+      connectivityDocs.push({
+        projectId: p.id,
+        doc,
+        artworkBase64,
+        artworkMimeType,
+        publishIfProjectLive: Boolean(p.published && p.status !== 'archived'),
+      });
+    }
+
+    return { company: localCompany, projects: localProjects, connectivityDocs };
   };
+
+  const handleDownloadBackup = async () => {
+    const bundle = await collectLegacyLocalBundle();
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `meraki-local-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setFeedback({
+      kind: 'success',
+      text: `Downloaded backup (${bundle.projects.length} projects, ${bundle.connectivityDocs.length} connectivity maps).`,
+    });
+  };
+
+  const handleMigrateToSharedDb = async () => {
+    setMigrating(true);
+    try {
+      const bundle = await collectLegacyLocalBundle();
+      const res = await AdminCmsApi.migrateLocal({ ...bundle, overwriteExisting: false });
+      if (!res.ok) {
+        setFeedback({ kind: 'error', text: res.error });
+        return;
+      }
+      const r = res.report;
+      setFeedback({
+        kind: 'success',
+        text: `Migrated ${r.projectsImported} project(s), skipped ${r.projectsSkipped} existing, imported ${r.connectivityImported} connectivity map(s), uploaded ${r.artworksUploaded} custom artwork image(s). Local browser records were preserved untouched.${
+          r.warnings.length ? ` Warnings: ${r.warnings.join(' | ')}` : ''
+        }`,
+      });
+    } finally {
+      setMigrating(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center gap-2 py-20 font-mono text-xs text-ink-muted">
+        <Loader2 className="h-4 w-4 animate-spin text-accent" />
+        Loading shared company settings…
+      </div>
+    );
+  }
 
   return (
     <div className="mx-auto max-w-4xl space-y-5">
       <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="font-mono text-[10.5px] uppercase tracking-[0.16em] text-accent">
-            Branding &amp; SEO
+            Shared Branding &amp; SEO
           </p>
           <h1 className="mt-1 font-display text-4xl font-medium text-ink">Company Settings</h1>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" size="sm" onClick={applyMerakiPreset}>
             <Sparkles className="h-3.5 w-3.5 text-accent" />
-            <span>Meraki Prop Solutions Preset</span>
+            <span>Meraki Preset</span>
           </Button>
-          <Button variant="ghost" size="sm" onClick={handleReset}>
-            <RotateCcw className="h-3.5 w-3.5" />
-            <span>Reset</span>
-          </Button>
-          <Button variant="primary" size="sm" onClick={handleSave}>
+          <Button variant="primary" size="sm" disabled={saving} onClick={() => void handleSave()}>
             <Save className="h-3.5 w-3.5" />
-            <span>Save Settings</span>
+            <span>{saving ? 'Publishing…' : 'Save & Publish'}</span>
           </Button>
         </div>
       </div>
 
       {feedback ? (
-        <div role="status" className="flex items-center gap-2 rounded-sm border border-status-available/35 bg-status-available-bg px-4 py-2.5 text-xs text-status-available">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <span>{feedback}</span>
+        <div
+          role={feedback.kind === 'error' ? 'alert' : 'status'}
+          className={`flex items-center gap-2 rounded-sm border px-4 py-2.5 text-xs ${
+            feedback.kind === 'error'
+              ? 'border-status-sold/35 bg-status-sold-bg text-status-sold'
+              : 'border-status-available/35 bg-status-available-bg text-status-available'
+          }`}
+        >
+          {feedback.kind === 'error' ? (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          )}
+          <span>{feedback.text}</span>
         </div>
       ) : null}
+
+      {/* Safe non-destructive browser-to-Supabase migration utility */}
+      <Surface variant="elevated" className="space-y-3 border-brand/25 bg-[#F4F7F4] p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <p className="flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-brand">
+              <Database className="h-3.5 w-3.5" />
+              Safe Legacy Local Data Migration
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-ink-secondary">
+              Export a JSON backup of any earlier browser-local projects, IndexedDB map artwork,
+              destinations, and custom route waypoints, then import missing items safely into
+              Supabase without overwriting newer server records or deleting local data.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="secondary" size="sm" onClick={() => void handleDownloadBackup()}>
+            <Download className="h-3.5 w-3.5" />
+            <span>Download Local Backup JSON</span>
+          </Button>
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={migrating}
+            onClick={() => void handleMigrateToSharedDb()}
+          >
+            <Database className="h-3.5 w-3.5" />
+            <span>{migrating ? 'Migrating…' : 'Migrate Browser Data to Shared DB'}</span>
+          </Button>
+        </div>
+      </Surface>
 
       <Surface variant="elevated" className="space-y-5 p-6">
         <div className="flex items-center gap-2 border-b border-border pb-3">
           <h2 className="font-display text-2xl font-medium text-ink">Brand Identity</h2>
-          <Badge tone="neutral">{company.brandPreset ?? 'demo'}</Badge>
+          <Badge tone="neutral">{company.brandPreset ?? 'meraki'}</Badge>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -132,7 +315,7 @@ export function AdminSettingsPage() {
           {company.logo?.url ? (
             <span className="font-mono text-[11px] text-ink-muted">Logo configured: {company.logo.alt}</span>
           ) : (
-            <span className="font-mono text-[11px] text-ink-muted">Using typographic wordmark</span>
+            <span className="font-mono text-[11px] text-ink-muted">Using vector Meraki logo</span>
           )}
         </div>
       </Surface>
@@ -294,6 +477,8 @@ export function AdminSettingsPage() {
           />
         </div>
       </Surface>
+
+      <LegalSettingsPanel company={company} onChange={setCompany} inputClass={inputClass} />
 
       <MediaPickerModal
         open={pickerOpen}

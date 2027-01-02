@@ -13,7 +13,14 @@ export interface MasterplanPreviewSectionProps {
 
 export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectionProps) {
   const [expanded, setExpanded] = useState(false);
+  const [imageError, setImageError] = useState(false);
   const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    setImageError(false);
+  }, [masterplan.image.url]);
+
+  const hasValidImage = Boolean(masterplan.image.url?.trim()) && !imageError;
 
   useEffect(() => {
     if (!expanded) return;
@@ -38,9 +45,9 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
           <div className="max-w-2xl">
             <div className="flex flex-wrap items-center gap-2.5">
               <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-                Masterplan Preview
+                Masterplan
               </p>
-              <Badge tone="neutral">Static Preview · Phase 2</Badge>
+              <Badge tone="neutral">Concept Layout</Badge>
             </div>
             <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
               {masterplan.title}
@@ -51,14 +58,16 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setExpanded(true)}
-              className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-border-strong bg-surface px-4 text-xs font-medium uppercase tracking-[0.12em] text-ink transition-colors hover:bg-surface-muted"
-            >
-              <Expand className="h-4 w-4" aria-hidden="true" />
-              <span>Inspect Full View</span>
-            </button>
+            {hasValidImage ? (
+              <button
+                type="button"
+                onClick={() => setExpanded(true)}
+                className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-sm border border-border-strong bg-surface px-4 text-xs font-medium uppercase tracking-[0.12em] text-ink transition-colors hover:bg-surface-muted"
+              >
+                <Expand className="h-4 w-4" aria-hidden="true" />
+                <span>Inspect Full View</span>
+              </button>
+            ) : null}
 
             {masterplan.downloadUrl ? (
               <a
@@ -74,22 +83,35 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
         </div>
 
         <figure className="mt-10 overflow-hidden rounded-sm border border-border bg-surface-muted p-2 sm:p-4">
-          <button
-            type="button"
-            onClick={() => setExpanded(true)}
-            aria-label="Open full view of static masterplan preview"
-            className="block w-full cursor-pointer overflow-hidden rounded-xs focus-visible:outline-offset-4"
-          >
-            <img
-              src={masterplan.image.url}
-              alt={masterplan.image.alt}
-              width={masterplan.image.width}
-              height={masterplan.image.height}
-              loading="lazy"
-              decoding="async"
-              className="aspect-[16/9] w-full object-cover object-center transition-transform duration-700 hover:scale-[1.015]"
-            />
-          </button>
+          {hasValidImage ? (
+            <button
+              type="button"
+              onClick={() => setExpanded(true)}
+              aria-label="Open full view of masterplan"
+              className="block w-full cursor-pointer overflow-hidden rounded-xs focus-visible:outline-offset-4"
+            >
+              <img
+                src={masterplan.image.url}
+                alt={masterplan.image.alt}
+                width={masterplan.image.width}
+                height={masterplan.image.height}
+                loading="lazy"
+                decoding="async"
+                onError={() => setImageError(true)}
+                className="aspect-[16/9] w-full object-contain object-center transition-transform duration-700 hover:scale-[1.015]"
+              />
+            </button>
+          ) : (
+            <div className="flex aspect-[16/9] w-full flex-col items-center justify-center rounded-xs border border-dashed border-border-strong bg-canvas px-6 text-center">
+              <p className="font-display text-2xl font-medium text-ink">
+                Masterplan layout unavailable
+              </p>
+              <p className="mt-2 max-w-md text-sm text-ink-secondary">
+                The site layout image is not currently available. Please check back soon or contact
+                our advisory team for the latest plan.
+              </p>
+            </div>
+          )}
         </figure>
 
         {masterplan.notes && masterplan.notes.length > 0 ? (
@@ -109,7 +131,7 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
             key="masterplan-modal"
             role="dialog"
             aria-modal="true"
-            aria-label="Full view masterplan preview"
+            aria-label="Full view masterplan"
             initial={reducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reducedMotion ? undefined : { opacity: 0 }}
@@ -119,7 +141,7 @@ export function MasterplanPreviewSection({ masterplan }: MasterplanPreviewSectio
           >
             <div className="flex w-full max-w-6xl items-center justify-between gap-4 pb-4 text-ink-inverse">
               <span className="font-mono text-xs uppercase tracking-[0.12em] text-ink-inverse-muted">
-                {masterplan.title} · Static Preview
+                {masterplan.title} · Concept Layout
               </span>
               <button
                 type="button"

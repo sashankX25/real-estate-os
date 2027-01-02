@@ -88,7 +88,6 @@ export function ProjectPreviewModal({ project, onClose, onEnquire }: ProjectPrev
                 <Badge tone={STATUS_META[project.status].tone}>
                   {STATUS_META[project.status].label}
                 </Badge>
-                {project.isDemoData ? <Badge tone="neutral">Demo Project</Badge> : null}
               </div>
 
               <h3
@@ -122,15 +121,14 @@ export function ProjectPreviewModal({ project, onClose, onEnquire }: ProjectPrev
 
               {project.registrations.length > 0 ? (
                 <p className="mt-4 font-mono text-[11px] text-ink-muted">
-                  {project.registrations[0].label}: {project.registrations[0].reraNumber} — Demo
-                  placeholder, not a real registration.
+                  {project.registrations[0].label}: {project.registrations[0].reraNumber}
                 </p>
               ) : null}
             </div>
 
             <div className="flex shrink-0 flex-col gap-3 border-t border-border bg-surface-muted/60 px-6 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-7">
               <p className="text-xs text-ink-muted">
-                Dedicated project microsite arrives in Phase 2.
+                {project.locationLabel}
               </p>
               <div className="flex flex-wrap gap-3">
                 <Button variant="secondary" size="md" onClick={onClose}>

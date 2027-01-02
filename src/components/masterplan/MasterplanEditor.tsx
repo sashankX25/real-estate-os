@@ -1,11 +1,16 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
+  AlertCircle,
   CheckCircle2,
   Download,
   Eye,
+  FolderOpen,
+  Image as ImageIcon,
+  Loader2,
   Minus,
   Pencil,
   Plus,
+  RefreshCw,
   RotateCcw,
   Trash2,
   Upload,
@@ -14,10 +19,14 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Surface } from '@/components/ui/Surface';
 import {
+  getMarkerCategoryStyle,
   MARKER_CATEGORIES,
   MARKER_CATEGORY_META,
   MARKER_STATUS_META,
+  normalizeCategorySlug,
 } from '@/data/masterplan';
+import { AdminCmsApi } from '@/lib/api/cmsClient';
+import { formatBytes, validateCmsMediaFile } from '@/lib/cms';
 import type {
   MarkerCategory,
   MarkerStatus,
@@ -30,9 +39,17 @@ import { MasterplanViewer } from './MasterplanViewer';
 export interface MasterplanEditorProps {
   readonly initialConfig: MasterplanInteractiveConfig;
   readonly onConfigChange?: (config: MasterplanInteractiveConfig) => void;
+  /** 'server' uploads masterplan artwork directly to Supabase Storage via signed URLs. */
+  readonly persistenceMode?: 'local' | 'server';
+  /** Optional handler to open the shared CMS Media Library picker modal for plan artwork. */
+  readonly onPickExistingMedia?: () => void;
+  /** Optional handler to open the shared CMS Media Library picker modal for a specific marker image. */
+  readonly onPickMarkerMedia?: (markerId: string) => void;
 }
 
 const VALID_STATUSES: readonly MarkerStatus[] = ['available', 'reserved', 'sold', 'planned', 'open'];
+const ALLOWED_ARTWORK_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const ADD_CUSTOM_CATEGORY_VALUE = '__add_custom__';
 
 function validateImportedMarkers(raw: unknown): { markers?: MasterplanMarker[]; error?: string } {
   let candidate: unknown = raw;
@@ -77,6 +94,10 @@ function validateImportedMarkers(raw: unknown): { markers?: MasterplanMarker[]; 
       code: code.trim().slice(0, 6),
       title: title.trim(),
       category: category as MarkerCategory,
+      customCategoryLabel:
+        typeof item.customCategoryLabel === 'string' && item.customCategoryLabel.trim()
+          ? item.customCategoryLabel.trim()
+          : undefined,
       description: typeof description === 'string' ? description : '',
       status: status as MarkerStatus,
       x: Math.round(x * 1000) / 1000,
@@ -85,14 +106,29 @@ function validateImportedMarkers(raw: unknown): { markers?: MasterplanMarker[]; 
       phaseLabel: typeof item.phaseLabel === 'string' ? item.phaseLabel : undefined,
       imageUrl: typeof item.imageUrl === 'string' ? item.imageUrl : undefined,
       imageAlt: typeof item.imageAlt === 'string' ? item.imageAlt : undefined,
+      imageMediaId: typeof item.imageMediaId === 'string' ? item.imageMediaId : undefined,
+      imageFileName: typeof item.imageFileName === 'string' ? item.imageFileName : undefined,
     });
   }
 
   return { markers: parsed };
 }
 
-export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEditorProps) {
+export function MasterplanEditor({
+  initialConfig,
+  onConfigChange,
+  persistenceMode = 'local',
+  onPickExistingMedia,
+  onPickMarkerMedia,
+}: MasterplanEditorProps) {
   const [markers, setMarkers] = useState<readonly MasterplanMarker[]>(initialConfig.markers);
+  const [artworkUrl, setArtworkUrl] = useState(initialConfig.imageUrl);
+  const [artworkAlt, setArtworkAlt] = useState(initialConfig.imageAlt);
+  const [artworkWidth, setArtworkWidth] = useState(initialConfig.imageWidth || 1200);
+  const [artworkHeight, setArtworkHeight] = useState(initialConfig.imageHeight || 800);
+  const [artworkMediaId, setArtworkMediaId] = useState<string | undefined>(initialConfig.imageMediaId);
+  const [artworkFileName, setArtworkFileName] = useState<string | undefined>(initialConfig.imageFileName);
+
   const [selectedId, setSelectedId] = useState<string | null>(initialConfig.markers[0]?.id ?? null);
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [addMode, setAddMode] = useState(false);
@@ -102,15 +138,202 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
   const [showJsonBox, setShowJsonBox] = useState(false);
   const [jsonInput, setJsonInput] = useState('');
 
+  const [uploadingArtwork, setUploadingArtwork] = useState(false);
+  const [uploadingMarkerImage, setUploadingMarkerImage] = useState(false);
+  const [markerImageError, setMarkerImageError] = useState<string | null>(null);
+  const [addingCustomCat, setAddingCustomCat] = useState(false);
+  const [customCatDraft, setCustomCatDraft] = useState('');
+  const [artworkError, setArtworkError] = useState<string | null>(null);
+  const [pendingRetryFile, setPendingRetryFile] = useState<File | null>(null);
+  const [previewModalOpen, setPreviewModalOpen] = useState(false);
+
+  const artworkInputRef = useRef<HTMLInputElement>(null);
+  const markerImgInputRef = useRef<HTMLInputElement>(null);
+  const jsonFileInputRef = useRef<HTMLInputElement>(null);
+  const localObjectUrlRef = useRef<string | null>(null);
+
+  // Sync artwork and externally-updated marker media (e.g., Media Library picker modal).
   useEffect(() => {
-    onConfigChange?.({ ...initialConfig, markers });
-  }, [markers]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fileInputRef = useRef<HTMLInputElement>(null);
+    setArtworkUrl(initialConfig.imageUrl);
+    setArtworkAlt(initialConfig.imageAlt);
+    setArtworkWidth(initialConfig.imageWidth || 1200);
+    setArtworkHeight(initialConfig.imageHeight || 800);
+    setArtworkMediaId(initialConfig.imageMediaId);
+    setArtworkFileName(initialConfig.imageFileName);
+  }, [
+    initialConfig.imageUrl,
+    initialConfig.imageAlt,
+    initialConfig.imageWidth,
+    initialConfig.imageHeight,
+    initialConfig.imageMediaId,
+    initialConfig.imageFileName,
+  ]);
+
+  // Sync marker image changes applied externally by the CMS Media Library picker.
+  const externalMarkerSig = initialConfig.markers
+    .map((m) => `${m.id}:${m.imageMediaId ?? ''}:${m.imageUrl ?? ''}`)
+    .join('|');
+  useEffect(() => {
+    setMarkers((prev) =>
+      prev.map((m) => {
+        const ext = initialConfig.markers.find((em) => em.id === m.id);
+        if (!ext) return m;
+        if (ext.imageUrl !== m.imageUrl || ext.imageMediaId !== m.imageMediaId) {
+          return {
+            ...m,
+            imageUrl: ext.imageUrl,
+            imageMediaId: ext.imageMediaId,
+            imageFileName: ext.imageFileName,
+            imageAlt: ext.imageAlt ?? m.imageAlt,
+          };
+        }
+        return m;
+      }),
+    );
+  }, [externalMarkerSig]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    setAddingCustomCat(false);
+    setCustomCatDraft('');
+    setMarkerImageError(null);
+  }, [selectedId]);
+
+  useEffect(() => {
+    return () => {
+      if (localObjectUrlRef.current) {
+        URL.revokeObjectURL(localObjectUrlRef.current);
+      }
+    };
+  }, []);
+
+  const liveConfig: MasterplanInteractiveConfig = {
+    ...initialConfig,
+    imageUrl: artworkUrl,
+    imageAlt: artworkAlt,
+    imageWidth: artworkWidth,
+    imageHeight: artworkHeight,
+    imageMediaId: artworkMediaId,
+    imageFileName: artworkFileName,
+    markers,
+  };
+
+  useEffect(() => {
+    onConfigChange?.(liveConfig);
+  }, [markers, artworkUrl, artworkAlt, artworkWidth, artworkHeight, artworkMediaId, artworkFileName]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const selectedMarker = markers.find((m) => m.id === selectedId) ?? null;
 
   const updateMarker = (id: string, patch: Partial<MasterplanMarker>) => {
     setMarkers((prev) => prev.map((m) => (m.id === id ? { ...m, ...patch } : m)));
+  };
+
+  const processArtworkUpload = async (file: File) => {
+    setArtworkError(null);
+    setFeedback(null);
+    setPendingRetryFile(null);
+
+    const checked = await validateCmsMediaFile(file);
+    if (!checked.ok) {
+      setArtworkError(checked.error);
+      setFeedback({ kind: 'error', text: checked.error });
+      return;
+    }
+
+    if (!ALLOWED_ARTWORK_MIMES.has(checked.mimeType)) {
+      const msg = 'Unsupported masterplan artwork format. Upload a PNG, JPG/JPEG, or WebP image.';
+      setArtworkError(msg);
+      setFeedback({ kind: 'error', text: msg });
+      return;
+    }
+
+    const measuredWidth = checked.width || 1200;
+    const measuredHeight = checked.height || 800;
+
+    if (persistenceMode === 'server') {
+      setUploadingArtwork(true);
+      const res = await AdminCmsApi.uploadMediaFile(checked.blob, {
+        name: file.name,
+        mimeType: checked.mimeType,
+        folder: 'masterplans',
+        alt: artworkAlt?.trim() || `${initialConfig.title} site layout`,
+        width: measuredWidth,
+        height: measuredHeight,
+        isPrivate: false,
+      });
+      setUploadingArtwork(false);
+
+      if (!res.ok) {
+        setPendingRetryFile(file);
+        setArtworkError(res.error);
+        setFeedback({ kind: 'error', text: `Masterplan upload failed: ${res.error}` });
+        return;
+      }
+
+      if (!res.item.publicUrl) {
+        setPendingRetryFile(file);
+        const msg = 'Storage did not return a public URL for the uploaded masterplan image.';
+        setArtworkError(msg);
+        setFeedback({ kind: 'error', text: msg });
+        return;
+      }
+
+      setArtworkUrl(res.item.publicUrl);
+      setArtworkWidth(res.item.width || measuredWidth);
+      setArtworkHeight(res.item.height || measuredHeight);
+      setArtworkAlt(res.item.alt || `${initialConfig.title} site layout`);
+      setArtworkMediaId(res.item.id);
+      setArtworkFileName(res.item.name);
+      setZoom(1);
+      setPan({ x: 0, y: 0 });
+      setFeedback({
+        kind: 'success',
+        text: `Uploaded "${res.item.name}" (${formatBytes(res.item.sizeBytes)}, ${res.item.width || measuredWidth}×${res.item.height || measuredHeight} px). Click "Save Draft" to persist the project reference. Existing ${markers.length} marker${markers.length === 1 ? '' : 's'} preserved.`,
+      });
+      return;
+    }
+
+    // Local prototype mode (dev-only standalone route)
+    if (localObjectUrlRef.current) {
+      URL.revokeObjectURL(localObjectUrlRef.current);
+    }
+    const objUrl = URL.createObjectURL(checked.blob);
+    localObjectUrlRef.current = objUrl;
+    setArtworkUrl(objUrl);
+    setArtworkWidth(measuredWidth);
+    setArtworkHeight(measuredHeight);
+    setArtworkFileName(file.name);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setFeedback({
+      kind: 'success',
+      text: `Loaded local artwork "${file.name}" (${measuredWidth}×${measuredHeight} px). Existing ${markers.length} marker${markers.length === 1 ? '' : 's'} preserved.`,
+    });
+  };
+
+  const handleArtworkFileChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    void processArtworkUpload(file);
+  };
+
+  const handleRemoveArtwork = () => {
+    if (localObjectUrlRef.current) {
+      URL.revokeObjectURL(localObjectUrlRef.current);
+      localObjectUrlRef.current = null;
+    }
+    setArtworkUrl('');
+    setArtworkMediaId(undefined);
+    setArtworkFileName(undefined);
+    setArtworkError(null);
+    setPendingRetryFile(null);
+    setAddMode(false);
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+    setFeedback({
+      kind: 'success',
+      text: `Masterplan artwork removed. Existing ${markers.length} marker${markers.length === 1 ? '' : 's'} preserved until you upload replacement artwork.`,
+    });
   };
 
   const handleAddMarkerAt = (coords: { x: number; y: number }) => {
@@ -192,20 +415,135 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setAddMode(false);
-    setFeedback({ kind: 'success', text: 'Reset markers to initial demo defaults.' });
+    setFeedback({ kind: 'success', text: 'Reset markers to last saved project state (artwork preserved).' });
   };
 
-  const liveConfig: MasterplanInteractiveConfig = {
-    ...initialConfig,
-    markers,
-  };
-
+  const hasArtwork = Boolean(artworkUrl && artworkUrl.trim());
   const inputClass =
     'mt-1.5 block w-full rounded-sm border border-border-strong bg-surface px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none focus:ring-2 focus:ring-accent/25';
 
   return (
-    <div className="space-y-6">
-      {/* Toolbar */}
+    <div className="space-y-5">
+      {/* Hidden image upload input (PNG, JPG/JPEG, WebP only) */}
+      <input
+        ref={artworkInputRef}
+        type="file"
+        accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+        onChange={handleArtworkFileChange}
+        className="hidden"
+      />
+
+      {/* Dedicated Masterplan Artwork Management Panel */}
+      <Surface variant="elevated" className="space-y-4 p-4 sm:p-5">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-sm border border-border-strong bg-surface-muted text-accent">
+              {uploadingArtwork ? (
+                <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : (
+                <ImageIcon className="h-5 w-5" aria-hidden="true" />
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-2xl font-medium text-ink">
+                  Masterplan Artwork
+                </h2>
+                <Badge tone={hasArtwork ? 'available' : 'neutral'}>
+                  {hasArtwork ? 'Artwork Attached' : 'No Artwork'}
+                </Badge>
+              </div>
+              <p className="mt-0.5 text-xs text-ink-secondary">
+                {hasArtwork
+                  ? `${artworkFileName || 'Uploaded site layout'} · ${artworkWidth}×${artworkHeight} px · PNG, JPG/JPEG, or WebP`
+                  : 'Upload the project site layout or masterplan image (PNG, JPG/JPEG, or WebP, max 5 MB). Marker JSON below is optional.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={uploadingArtwork}
+              onClick={() => artworkInputRef.current?.click()}
+            >
+              {uploadingArtwork ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              ) : (
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {uploadingArtwork
+                  ? 'Uploading…'
+                  : hasArtwork
+                    ? 'Replace Artwork'
+                    : 'Upload Masterplan Image'}
+              </span>
+            </Button>
+
+            {onPickExistingMedia ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={uploadingArtwork}
+                onClick={onPickExistingMedia}
+              >
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Choose Existing Media</span>
+              </Button>
+            ) : null}
+
+            {hasArtwork ? (
+              <>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setPreviewModalOpen(true)}
+                >
+                  <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Preview Artwork</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-status-sold hover:bg-status-sold-bg"
+                  disabled={uploadingArtwork}
+                  onClick={handleRemoveArtwork}
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Remove Artwork</span>
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </div>
+
+        {artworkError ? (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-sm border border-status-sold/35 bg-status-sold-bg px-4 py-2.5 text-xs text-status-sold"
+          >
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>{artworkError}</span>
+            </div>
+            {pendingRetryFile ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={uploadingArtwork}
+                onClick={() => void processArtworkUpload(pendingRetryFile)}
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Retry Upload</span>
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </Surface>
+
+      {/* Marker Editing & Optional Marker JSON Toolbar */}
       <Surface variant="elevated" className="flex flex-col gap-4 p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-sm border border-border-strong bg-surface-muted p-0.5">
@@ -238,6 +576,7 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
             <Button
               variant={addMode ? 'primary' : 'secondary'}
               size="sm"
+              disabled={!hasArtwork}
               onClick={() => setAddMode((v) => !v)}
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -249,27 +588,30 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <span className="font-mono text-[10px] uppercase tracking-[0.1em] text-ink-muted">
+            Optional Marker Data:
+          </span>
           <input
-            ref={fileInputRef}
+            ref={jsonFileInputRef}
             type="file"
             accept="application/json,.json"
             onChange={handleFileImport}
             className="hidden"
           />
-          <Button variant="secondary" size="sm" onClick={() => fileInputRef.current?.click()}>
+          <Button variant="secondary" size="sm" onClick={() => jsonFileInputRef.current?.click()}>
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Import File</span>
+            <span>Import Markers JSON</span>
           </Button>
           <Button variant="secondary" size="sm" onClick={() => setShowJsonBox((v) => !v)}>
-            <span>Paste JSON</span>
+            <span>Paste Markers JSON</span>
           </Button>
           <Button variant="primary" size="sm" onClick={handleExportJson}>
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Export JSON</span>
+            <span>Export Markers JSON</span>
           </Button>
-          <Button variant="ghost" size="sm" onClick={handleResetDefaults} aria-label="Reset markers to demo defaults">
+          <Button variant="ghost" size="sm" onClick={handleResetDefaults} aria-label="Reset markers">
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Reset</span>
+            <span>Reset Markers</span>
           </Button>
         </div>
       </Surface>
@@ -283,7 +625,11 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
               : 'border-status-available/30 bg-status-available-bg text-status-available'
           }`}
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {feedback.kind === 'error' ? (
+            <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+          )}
           <span>{feedback.text}</span>
         </div>
       ) : null}
@@ -291,7 +637,7 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
       {showJsonBox ? (
         <Surface variant="default" className="space-y-3">
           <label htmlFor="editor-json-import" className="block text-xs font-semibold uppercase tracking-[0.1em] text-ink">
-            Paste Marker JSON
+            Paste Markers JSON (Array or {'{ "markers": [...] }'})
           </label>
           <textarea
             id="editor-json-import"
@@ -303,7 +649,7 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
           />
           <div className="flex gap-2">
             <Button variant="primary" size="sm" onClick={() => applyImportedJson(jsonInput)}>
-              Apply JSON
+              Apply Markers JSON
             </Button>
             <Button variant="secondary" size="sm" onClick={() => setShowJsonBox(false)}>
               Cancel
@@ -321,11 +667,14 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
           <div className="space-y-3 lg:col-span-8">
             <div className="flex items-center justify-between text-xs text-ink-muted">
               <span className="font-mono uppercase tracking-[0.1em]">
-                Drag any SVG marker directly to reposition
+                {hasArtwork
+                  ? 'Drag any SVG marker directly to reposition'
+                  : 'Upload masterplan artwork to place or drag markers'}
               </span>
               <div className="inline-flex items-center gap-1 rounded-sm border border-border bg-surface px-1 py-0.5">
                 <button
                   type="button"
+                  disabled={!hasArtwork}
                   onClick={() =>
                     setZoom((z) => {
                       const n = Math.max(1, Math.round((z - 0.35) * 100) / 100);
@@ -334,7 +683,7 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
                     })
                   }
                   aria-label="Zoom out editor"
-                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xs text-ink hover:bg-surface-muted"
+                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xs text-ink hover:bg-surface-muted disabled:opacity-40"
                 >
                   <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -343,9 +692,10 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
                 </span>
                 <button
                   type="button"
+                  disabled={!hasArtwork}
                   onClick={() => setZoom((z) => Math.min(3.5, Math.round((z + 0.35) * 100) / 100))}
                   aria-label="Zoom in editor"
-                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xs text-ink hover:bg-surface-muted"
+                  className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-xs text-ink hover:bg-surface-muted disabled:opacity-40"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
@@ -353,10 +703,10 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
             </div>
 
             <MasterplanCanvas
-              imageUrl={initialConfig.imageUrl}
-              imageAlt={initialConfig.imageAlt}
-              imageWidth={initialConfig.imageWidth}
-              imageHeight={initialConfig.imageHeight}
+              imageUrl={artworkUrl}
+              imageAlt={artworkAlt}
+              imageWidth={artworkWidth}
+              imageHeight={artworkHeight}
               markers={markers}
               selectedId={selectedId}
               zoom={zoom}
@@ -368,6 +718,8 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
               addMode={addMode}
               onAddAt={handleAddMarkerAt}
               onMoveMarker={(id, coords) => updateMarker(id, coords)}
+              onRequestUpload={() => artworkInputRef.current?.click()}
+              onRequestPickMedia={onPickExistingMedia}
             />
           </div>
 
@@ -378,7 +730,7 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
                 <div className="flex items-center justify-between gap-2 border-b border-border pb-3">
                   <span
                     className="inline-flex items-center rounded-sm px-2.5 py-1 font-mono text-[11px] font-semibold text-ink-inverse"
-                    style={{ backgroundColor: MARKER_CATEGORY_META[selectedMarker.category].color }}
+                    style={{ backgroundColor: getMarkerCategoryStyle(selectedMarker).color }}
                   >
                     Editing {selectedMarker.code}
                   </span>
@@ -392,6 +744,61 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
                     <span>Delete</span>
                   </Button>
                 </div>
+
+                <input
+                  ref={markerImgInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file || !selectedMarker) return;
+                    setMarkerImageError(null);
+                    if (!ALLOWED_ARTWORK_MIMES.has(file.type)) {
+                      setMarkerImageError('Unsupported format. Upload a PNG, JPG/JPEG, or WebP image.');
+                      return;
+                    }
+                    const checked = await validateCmsMediaFile(file);
+                    if (!checked.ok) {
+                      setMarkerImageError(checked.error);
+                      return;
+                    }
+                    setUploadingMarkerImage(true);
+                    if (persistenceMode === 'server') {
+                      const res = await AdminCmsApi.uploadMediaFile(checked.blob, {
+                        name: file.name,
+                        mimeType: file.type,
+                        folder: 'masterplans',
+                        alt: `${selectedMarker.title} masterplan visual`,
+                        isPrivate: false,
+                      });
+                      setUploadingMarkerImage(false);
+                      if (!res.ok || !res.item.publicUrl) {
+                        setMarkerImageError(res.ok ? 'Upload returned no public URL.' : res.error);
+                        return;
+                      }
+                      updateMarker(selectedMarker.id, {
+                        imageUrl: res.item.publicUrl,
+                        imageMediaId: res.item.id,
+                        imageFileName: res.item.name,
+                        imageAlt: res.item.alt || selectedMarker.title,
+                      });
+                      setFeedback({
+                        kind: 'success',
+                        text: `Uploaded "${res.item.name}" to marker ${selectedMarker.code}. Click "Save Draft" to persist.`,
+                      });
+                    } else {
+                      const url = URL.createObjectURL(checked.blob);
+                      setUploadingMarkerImage(false);
+                      updateMarker(selectedMarker.id, {
+                        imageUrl: url,
+                        imageFileName: file.name,
+                        imageAlt: selectedMarker.title,
+                      });
+                    }
+                  }}
+                />
 
                 <div className="grid grid-cols-3 gap-3">
                   <div>
@@ -419,51 +826,167 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="m-category" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                      Category
-                    </label>
-                    <select
-                      id="m-category"
-                      value={selectedMarker.category}
-                      onChange={(e) =>
-                        updateMarker(selectedMarker.id, {
-                          category: e.target.value as MarkerCategory,
-                        })
-                      }
-                      className={inputClass}
-                    >
-                      {MARKER_CATEGORIES.map((cat) => (
-                        <option key={cat} value={cat}>
-                          {MARKER_CATEGORY_META[cat].label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
+                {(() => {
+                  // Collect unique custom categories already present across this project's markers.
+                  const existingCustoms = Array.from(
+                    new Map(
+                      markers
+                        .map((m) => m.customCategoryLabel?.trim())
+                        .filter((v): v is string => Boolean(v))
+                        .map((label) => [normalizeCategorySlug(label), label]),
+                    ).values(),
+                  );
+                  const activeSelectValue = addingCustomCat
+                    ? ADD_CUSTOM_CATEGORY_VALUE
+                    : selectedMarker.customCategoryLabel?.trim()
+                      ? `custom:${normalizeCategorySlug(selectedMarker.customCategoryLabel)}`
+                      : selectedMarker.category;
 
-                  <div>
-                    <label htmlFor="m-status" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                      Status
-                    </label>
-                    <select
-                      id="m-status"
-                      value={selectedMarker.status}
-                      onChange={(e) =>
-                        updateMarker(selectedMarker.id, {
-                          status: e.target.value as MarkerStatus,
-                        })
-                      }
-                      className={inputClass}
-                    >
-                      {VALID_STATUSES.map((status) => (
-                        <option key={status} value={status}>
-                          {MARKER_STATUS_META[status].label}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
+                  return (
+                    <div className="space-y-3">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="m-category" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                            Category
+                          </label>
+                          <select
+                            id="m-category"
+                            value={activeSelectValue}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              if (val === ADD_CUSTOM_CATEGORY_VALUE) {
+                                setAddingCustomCat(true);
+                                setCustomCatDraft(selectedMarker.customCategoryLabel ?? '');
+                                return;
+                              }
+                              setAddingCustomCat(false);
+                              if (val.startsWith('custom:')) {
+                                const slug = val.slice('custom:'.length);
+                                const matched = existingCustoms.find(
+                                  (lbl) => normalizeCategorySlug(lbl) === slug,
+                                );
+                                updateMarker(selectedMarker.id, {
+                                  customCategoryLabel: matched || slug,
+                                });
+                              } else {
+                                updateMarker(selectedMarker.id, {
+                                  category: val as MarkerCategory,
+                                  customCategoryLabel: undefined,
+                                });
+                              }
+                            }}
+                            className={inputClass}
+                          >
+                            {MARKER_CATEGORIES.map((cat) => (
+                              <option key={cat} value={cat}>
+                                {MARKER_CATEGORY_META[cat].label}
+                              </option>
+                            ))}
+                            {existingCustoms.map((lbl) => (
+                              <option key={lbl} value={`custom:${normalizeCategorySlug(lbl)}`}>
+                                Custom: {lbl}
+                              </option>
+                            ))}
+                            <option value={ADD_CUSTOM_CATEGORY_VALUE}>+ Add Custom Category</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label htmlFor="m-status" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                            Status
+                          </label>
+                          <select
+                            id="m-status"
+                            value={selectedMarker.status}
+                            onChange={(e) =>
+                              updateMarker(selectedMarker.id, {
+                                status: e.target.value as MarkerStatus,
+                              })
+                            }
+                            className={inputClass}
+                          >
+                            {VALID_STATUSES.map((status) => (
+                              <option key={status} value={status}>
+                                {MARKER_STATUS_META[status].label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {addingCustomCat || selectedMarker.customCategoryLabel ? (
+                        <div className="rounded-sm border border-border bg-surface-muted/60 p-3">
+                          <label htmlFor="m-custom-cat" className="block font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-ink">
+                            Custom Category Name
+                          </label>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <input
+                              id="m-custom-cat"
+                              type="text"
+                              value={addingCustomCat ? customCatDraft : (selectedMarker.customCategoryLabel ?? '')}
+                              placeholder="e.g. Bird Habitat, Wellness"
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                if (addingCustomCat) {
+                                  setCustomCatDraft(raw);
+                                } else {
+                                  updateMarker(selectedMarker.id, {
+                                    customCategoryLabel: raw || undefined,
+                                  });
+                                }
+                              }}
+                              className="h-9 flex-1 rounded-sm border border-border-strong bg-surface px-2.5 text-sm text-ink focus:border-brand focus:outline-none"
+                            />
+                            {addingCustomCat ? (
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                onClick={() => {
+                                  const cleaned = customCatDraft.trim();
+                                  const slug = normalizeCategorySlug(cleaned);
+                                  if (!slug) {
+                                    setFeedback({ kind: 'error', text: 'Enter a valid custom category name.' });
+                                    return;
+                                  }
+                                  // Deduplicate against predefined or existing custom labels.
+                                  const dupBuiltin = MARKER_CATEGORIES.find(
+                                    (c) => normalizeCategorySlug(MARKER_CATEGORY_META[c].label) === slug,
+                                  );
+                                  if (dupBuiltin) {
+                                    updateMarker(selectedMarker.id, {
+                                      category: dupBuiltin,
+                                      customCategoryLabel: undefined,
+                                    });
+                                    setAddingCustomCat(false);
+                                    setFeedback({
+                                      kind: 'success',
+                                      text: `Matched existing category "${MARKER_CATEGORY_META[dupBuiltin].label}".`,
+                                    });
+                                    return;
+                                  }
+                                  const existingMatch = existingCustoms.find(
+                                    (lbl) => normalizeCategorySlug(lbl) === slug,
+                                  );
+                                  const finalLabel = existingMatch || cleaned;
+                                  updateMarker(selectedMarker.id, {
+                                    customCategoryLabel: finalLabel,
+                                  });
+                                  setAddingCustomCat(false);
+                                  setFeedback({
+                                    kind: 'success',
+                                    text: `Applied custom category "${finalLabel}" to ${selectedMarker.code}.`,
+                                  });
+                                }}
+                              >
+                                Apply
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })()}
 
                 <div>
                   <label htmlFor="m-desc" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
@@ -513,21 +1036,82 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
                   </div>
                 </div>
 
-                <div>
-                  <label htmlFor="m-img" className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                    Optional Image URL
-                  </label>
-                  <input
-                    id="m-img"
-                    value={selectedMarker.imageUrl ?? ''}
-                    onChange={(e) =>
-                      updateMarker(selectedMarker.id, {
-                        imageUrl: e.target.value || undefined,
-                      })
-                    }
-                    placeholder="https://..."
-                    className={inputClass}
-                  />
+                {/* Dedicated Marker Image Upload & Media Library Controls */}
+                <div className="space-y-2.5 rounded-sm border border-border bg-surface-muted/50 p-3">
+                  <span className="block text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+                    Marker Image
+                  </span>
+
+                  {selectedMarker.imageUrl ? (
+                    <div className="space-y-2">
+                      <div className="overflow-hidden rounded-sm border border-border bg-surface">
+                        <img
+                          src={selectedMarker.imageUrl}
+                          alt={selectedMarker.imageAlt || selectedMarker.title}
+                          className="aspect-[16/9] w-full object-cover"
+                        />
+                      </div>
+                      {selectedMarker.imageFileName ? (
+                        <p className="truncate font-mono text-[10px] text-ink-muted">
+                          {selectedMarker.imageFileName}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-ink-muted">
+                      No image attached. Public popover will show text only until uploaded.
+                    </p>
+                  )}
+
+                  {markerImageError ? (
+                    <p role="alert" className="text-[11px] font-medium text-status-sold">
+                      {markerImageError}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant={selectedMarker.imageUrl ? 'secondary' : 'primary'}
+                      size="sm"
+                      disabled={uploadingMarkerImage}
+                      onClick={() => markerImgInputRef.current?.click()}
+                    >
+                      {uploadingMarkerImage ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>{selectedMarker.imageUrl ? 'Replace Image' : 'Upload Marker Image'}</span>
+                    </Button>
+                    {onPickMarkerMedia ? (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => onPickMarkerMedia(selectedMarker.id)}
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Choose Existing Media</span>
+                      </Button>
+                    ) : null}
+                    {selectedMarker.imageUrl ? (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() =>
+                          updateMarker(selectedMarker.id, {
+                            imageUrl: undefined,
+                            imageMediaId: undefined,
+                            imageFileName: undefined,
+                            imageAlt: undefined,
+                          })
+                        }
+                        className="text-status-sold hover:bg-status-sold-bg"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Remove Image</span>
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 border-t border-border pt-3">
@@ -577,13 +1161,41 @@ export function MasterplanEditor({ initialConfig, onConfigChange }: MasterplanEd
               <div className="py-10 text-center">
                 <p className="font-display text-2xl text-ink">No marker selected</p>
                 <p className="mt-2 text-sm text-ink-secondary">
-                  Select a pin on the plan or enable <strong>Add Marker</strong> to place a new one.
+                  {hasArtwork
+                    ? <>Select a pin on the plan or enable <strong>Add Marker</strong> to place a new one.</>
+                    : 'Upload masterplan artwork above to start placing and editing markers.'}
                 </p>
               </div>
             )}
           </Surface>
         </div>
       )}
+
+      {/* Fullscreen Artwork Preview Modal */}
+      {previewModalOpen && hasArtwork ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Masterplan artwork preview"
+          onClick={() => setPreviewModalOpen(false)}
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-surface-deep/90 p-4 backdrop-blur-xs sm:p-8"
+        >
+          <div className="flex w-full max-w-6xl items-center justify-between gap-4 pb-3 text-ink-inverse">
+            <span className="font-mono text-xs uppercase tracking-[0.1em]">
+              {artworkFileName || artworkAlt} · {artworkWidth}×{artworkHeight} px
+            </span>
+            <Button variant="secondary" size="sm" onClick={() => setPreviewModalOpen(false)}>
+              Close
+            </Button>
+          </div>
+          <img
+            src={artworkUrl}
+            alt={artworkAlt}
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[82svh] w-auto max-w-full rounded-sm bg-canvas object-contain shadow-md"
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

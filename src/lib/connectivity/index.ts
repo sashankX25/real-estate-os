@@ -13,16 +13,18 @@ export {
 } from './artworkStore';
 export type { AllowedArtworkMime } from './artworkStore';
 export {
+  buildRouteSplineSegments,
   buildRouteSvgPath,
   clampNormalized,
   computeFitViewportTransform,
   computeNormalizedBounds,
+  createOffsetMidpoint,
   findBestInsertIndex,
   getRouteTurnDiagnostics,
   roundNormalized,
   toPixelPoint,
 } from './routeGeometry';
-export type { PixelPoint, RouteBounds, RouteTurnDiagnostics } from './routeGeometry';
+export type { CubicSegment, PixelPoint, RouteBounds, RouteTurnDiagnostics } from './routeGeometry';
 export {
   clearArtworkBlobAndSaveMeta,
   clearStudioDocumentAll,
@@ -40,3 +42,15 @@ export {
   validateStudioImport,
 } from './storage';
 export type { HydratedArtworkResult, StorageWriteResult, StudioBlobCommit } from './storage';
+export {
+  computeNormalizedDistance,
+  ensureProjectSiteLocation,
+  flagDriftedRoutesForSiteMove,
+  getExternalDestinations,
+  getPrimarySiteLocation,
+  isSiteLocationPin,
+  restoreRoutePreviousGeometry,
+  SITE_DRIFT_THRESHOLD,
+  snapRouteStartToSite,
+  sortDestinationsWithSiteFirst,
+} from './siteLocation';

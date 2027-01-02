@@ -37,6 +37,61 @@ export interface StorageWriteResult {
   readonly error?: string;
 }
 
+const CONNECTIVITY_CHANGE_EVENT = 'reos:cms-updated';
+
+export function notifyConnectivityUpdated(): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(CONNECTIVITY_CHANGE_EVENT));
+}
+
+function normalizeSmoothingMode(raw: unknown): ConnectivityRoute['smoothing'] {
+  if (raw === 'sharp' || raw === 'balanced' || raw === 'smooth') return raw;
+  if (typeof raw === 'string') {
+    const lower = raw.trim().toLowerCase();
+    if (lower === 'sharp' || lower === 'balanced' || lower === 'smooth') return lower;
+  }
+  return 'balanced';
+}
+
+function normalizeSmoothingScale(raw: unknown): number {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return 1;
+  return Math.min(1, Math.max(0.2, raw));
+}
+
+function sanitizeRouteRecord(route: ConnectivityRoute, projectId: string): ConnectivityRoute {
+  const safeWaypoints = Array.isArray(route.waypoints)
+    ? route.waypoints.filter(
+        (wp) =>
+          wp &&
+          typeof wp.x === 'number' &&
+          typeof wp.y === 'number' &&
+          Number.isFinite(wp.x) &&
+          Number.isFinite(wp.y) &&
+          wp.x >= 0 &&
+          wp.x <= 1 &&
+          wp.y >= 0 &&
+          wp.y <= 1,
+      )
+    : [];
+  return {
+    ...route,
+    projectId: route.projectId || projectId,
+    smoothing: normalizeSmoothingMode(route.smoothing),
+    smoothingScale: normalizeSmoothingScale(route.smoothingScale),
+    waypoints: safeWaypoints,
+  };
+}
+
+function sanitizeDestinationRecord(
+  dest: ConnectivityDestination,
+  projectId: string,
+): ConnectivityDestination {
+  return {
+    ...dest,
+    projectId: dest.projectId || projectId,
+  };
+}
+
 /**
  * Strips inline `data:` and ephemeral `blob:` URLs before persisting metadata to localStorage.
  * Actual binary artwork is stored exclusively as a Blob inside IndexedDB.
@@ -96,21 +151,33 @@ function safeRead<T>(key: string): T | null {
 }
 
 export function saveArtworkLocal(projectId: string, artwork: ConnectivityArtwork): StorageWriteResult {
-  return safeWrite(keysForProject(projectId).artwork, stripInlineImageUrl(artwork));
+  const res = safeWrite(keysForProject(projectId).artwork, stripInlineImageUrl(artwork));
+  if (res.ok) notifyConnectivityUpdated();
+  return res;
 }
 
 export function saveDestinationsLocal(
   projectId: string,
   destinations: readonly ConnectivityDestination[],
 ): StorageWriteResult {
-  return safeWrite(keysForProject(projectId).destinations, destinations);
+  const res = safeWrite(
+    keysForProject(projectId).destinations,
+    destinations.map((d) => sanitizeDestinationRecord(d, projectId)),
+  );
+  if (res.ok) notifyConnectivityUpdated();
+  return res;
 }
 
 export function saveRoutesLocal(
   projectId: string,
   routes: readonly ConnectivityRoute[],
 ): StorageWriteResult {
-  return safeWrite(keysForProject(projectId).routes, routes);
+  const res = safeWrite(
+    keysForProject(projectId).routes,
+    routes.map((r) => sanitizeRouteRecord(r, projectId)),
+  );
+  if (res.ok) notifyConnectivityUpdated();
+  return res;
 }
 
 export function saveStudioDocumentLocal(doc: ConnectivityStudioDocument): StorageWriteResult {
@@ -120,16 +187,22 @@ export function saveStudioDocumentLocal(doc: ConnectivityStudioDocument): Storag
   const prevDestinations = safeReadRaw(keys.destinations);
   const prevRoutes = safeReadRaw(keys.routes);
 
-  const r1 = saveArtworkLocal(pid, doc.artwork);
+  const r1 = safeWrite(keys.artwork, stripInlineImageUrl(doc.artwork));
   if (!r1.ok) return r1;
 
-  const r2 = saveDestinationsLocal(pid, doc.destinations);
+  const r2 = safeWrite(
+    keys.destinations,
+    doc.destinations.map((d) => sanitizeDestinationRecord(d, pid)),
+  );
   if (!r2.ok) {
     restoreRaw(keys.artwork, prevArtwork);
     return r2;
   }
 
-  const r3 = saveRoutesLocal(pid, doc.routes);
+  const r3 = safeWrite(
+    keys.routes,
+    doc.routes.map((r) => sanitizeRouteRecord(r, pid)),
+  );
   if (!r3.ok) {
     restoreRaw(keys.artwork, prevArtwork);
     restoreRaw(keys.destinations, prevDestinations);
@@ -137,6 +210,7 @@ export function saveStudioDocumentLocal(doc: ConnectivityStudioDocument): Storag
     return r3;
   }
 
+  notifyConnectivityUpdated();
   return { ok: true };
 }
 
@@ -285,11 +359,18 @@ export async function hydrateArtworkFromStorage(
     return {
       blob: null,
       objectUrl: null,
+      // Preserve saved artwork dimensions so normalized 0..1 waypoints do not silently warp.
       artwork: {
         ...fallbackArtwork,
+        projectId: artwork.projectId,
+        name: artwork.name || fallbackArtwork.name,
+        width: artwork.width > 0 ? artwork.width : fallbackArtwork.width,
+        height: artwork.height > 0 ? artwork.height : fallbackArtwork.height,
         projectLabel: artwork.projectLabel,
         projectPoint: artwork.projectPoint,
         showRegionalInset: artwork.showRegionalInset,
+        artworkBlobKey: artwork.artworkBlobKey,
+        fileSizeBytes: artwork.fileSizeBytes,
       },
       missingBlob: true,
       migratedLegacyBase64: false,
@@ -329,7 +410,14 @@ export async function hydrateArtworkFromStorage(
     return {
       blob: null,
       objectUrl: null,
-      artwork: fallbackArtwork,
+      artwork: {
+        ...fallbackArtwork,
+        projectId: artwork.projectId,
+        width: artwork.width > 0 ? artwork.width : fallbackArtwork.width,
+        height: artwork.height > 0 ? artwork.height : fallbackArtwork.height,
+        projectLabel: artwork.projectLabel,
+        projectPoint: artwork.projectPoint,
+      },
       missingBlob: true,
       migratedLegacyBase64: false,
     };
@@ -357,8 +445,12 @@ export function loadStudioDocumentLocal(
   return {
     version: fallback.version,
     artwork: artwork && artwork.projectId === projectId ? artwork : fallback.artwork,
-    destinations: Array.isArray(destinations) ? destinations : fallback.destinations,
-    routes: Array.isArray(routes) ? routes : fallback.routes,
+    destinations: Array.isArray(destinations)
+      ? destinations.map((d) => sanitizeDestinationRecord(d, projectId))
+      : fallback.destinations,
+    routes: Array.isArray(routes)
+      ? routes.map((r) => sanitizeRouteRecord(r, projectId))
+      : fallback.routes,
   };
 }
 
@@ -368,6 +460,7 @@ export function clearStudioDocumentLocal(projectId: string): void {
   window.localStorage.removeItem(keys.artwork);
   window.localStorage.removeItem(keys.destinations);
   window.localStorage.removeItem(keys.routes);
+  notifyConnectivityUpdated();
 }
 
 export async function clearStudioDocumentAll(projectId: string): Promise<void> {
@@ -398,6 +491,19 @@ export function validateStudioImport(
   if (typeof art.projectId !== 'string' || !art.projectPoint || typeof art.projectPoint !== 'object') {
     return { error: 'Artwork must include "projectId" and normalized "projectPoint".' };
   }
+  const pp = art.projectPoint as Record<string, unknown>;
+  if (
+    typeof pp.x !== 'number' ||
+    typeof pp.y !== 'number' ||
+    !Number.isFinite(pp.x) ||
+    !Number.isFinite(pp.y) ||
+    pp.x < 0 ||
+    pp.x > 1 ||
+    pp.y < 0 ||
+    pp.y > 1
+  ) {
+    return { error: 'Artwork "projectPoint" must contain finite normalized coordinates within 0..1.' };
+  }
   if (typeof art.imageUrl === 'string' && art.imageUrl.startsWith('blob:')) {
     return { error: 'Imported JSON contains a temporary blob: URL that cannot be restored across sessions.' };
   }
@@ -405,14 +511,38 @@ export function validateStudioImport(
   for (let i = 0; i < obj.destinations.length; i++) {
     const d = obj.destinations[i] as Record<string, unknown>;
     const pos = d?.position as Record<string, unknown> | undefined;
-    if (!d || typeof d.id !== 'string' || typeof d.name !== 'string' || !pos || typeof pos.x !== 'number' || typeof pos.y !== 'number') {
-      return { error: `Destination at index ${i} is missing valid id, name, or normalized position.` };
+    if (
+      !d ||
+      typeof d.id !== 'string' ||
+      typeof d.name !== 'string' ||
+      !pos ||
+      typeof pos.x !== 'number' ||
+      typeof pos.y !== 'number' ||
+      !Number.isFinite(pos.x) ||
+      !Number.isFinite(pos.y)
+    ) {
+      return { error: `Destination at index ${i} is missing valid id, name, or finite normalized position.` };
     }
     if (pos.x < 0 || pos.x > 1 || pos.y < 0 || pos.y > 1) {
       return { error: `Destination "${d.name}" position must stay within 0..1.` };
     }
   }
 
+  const normalizedDestinations = obj.destinations.map((rawDest) => {
+    const d = rawDest as Record<string, unknown>;
+    const pinType: ConnectivityStudioDocument['destinations'][number]['pinType'] =
+      d.pinType === 'site_location'
+        ? 'site_location'
+        : d.pinType === 'destination'
+          ? 'destination'
+          : undefined;
+    return {
+      ...(d as unknown as ConnectivityStudioDocument['destinations'][number]),
+      ...(pinType ? { pinType } : {}),
+    };
+  });
+
+  const normalizedRoutes: ConnectivityRoute[] = [];
   for (let i = 0; i < obj.routes.length; i++) {
     const r = obj.routes[i] as Record<string, unknown>;
     if (!r || typeof r.id !== 'string' || !Array.isArray(r.waypoints)) {
@@ -420,11 +550,74 @@ export function validateStudioImport(
     }
     for (let j = 0; j < r.waypoints.length; j++) {
       const wp = r.waypoints[j] as Record<string, unknown>;
-      if (!wp || typeof wp.x !== 'number' || typeof wp.y !== 'number' || wp.x < 0 || wp.x > 1 || wp.y < 0 || wp.y > 1) {
-        return { error: `Route "${String(r.name ?? r.id)}" waypoint ${j} must be normalized within 0..1.` };
+      if (
+        !wp ||
+        typeof wp.x !== 'number' ||
+        typeof wp.y !== 'number' ||
+        !Number.isFinite(wp.x) ||
+        !Number.isFinite(wp.y) ||
+        wp.x < 0 ||
+        wp.x > 1 ||
+        wp.y < 0 ||
+        wp.y > 1
+      ) {
+        return { error: `Route "${String(r.name ?? r.id)}" waypoint ${j} must be finite and normalized within 0..1.` };
       }
     }
+    const cleanPreviousWaypoints = Array.isArray(r.previousWaypoints)
+      ? (r.previousWaypoints as unknown[])
+          .filter((wp): wp is { x: number; y: number } => {
+            if (!wp || typeof wp !== 'object') return false;
+            const p = wp as Record<string, unknown>;
+            return (
+              typeof p.x === 'number' &&
+              typeof p.y === 'number' &&
+              Number.isFinite(p.x) &&
+              Number.isFinite(p.y) &&
+              p.x >= 0 &&
+              p.x <= 1 &&
+              p.y >= 0 &&
+              p.y <= 1
+            );
+          })
+          .map((wp) => ({ x: wp.x, y: wp.y }))
+      : undefined;
+
+    normalizedRoutes.push({
+      ...(r as unknown as ConnectivityRoute),
+      smoothing: normalizeSmoothingMode(r.smoothing),
+      smoothingScale: normalizeSmoothingScale(r.smoothingScale),
+      destinationId: typeof r.destinationId === 'string' && r.destinationId ? r.destinationId : undefined,
+      originSiteLocationId:
+        typeof r.originSiteLocationId === 'string' && r.originSiteLocationId
+          ? r.originSiteLocationId
+          : undefined,
+      previousWaypoints:
+        cleanPreviousWaypoints && cleanPreviousWaypoints.length > 0
+          ? cleanPreviousWaypoints
+          : undefined,
+      needsOriginReview: Boolean(r.needsOriginReview),
+      originDriftDistance:
+        typeof r.originDriftDistance === 'number' && Number.isFinite(r.originDriftDistance)
+          ? r.originDriftDistance
+          : undefined,
+    });
   }
 
-  return { doc: raw as ConnectivityStudioDocument };
+  return {
+    doc: {
+      ...(raw as ConnectivityStudioDocument),
+      artwork: {
+        ...(raw as ConnectivityStudioDocument).artwork,
+        ...(typeof art.publicUrl === 'string' && !art.publicUrl.startsWith('blob:')
+          ? { publicUrl: art.publicUrl }
+          : {}),
+        ...(typeof art.storageBucket === 'string' ? { storageBucket: art.storageBucket } : {}),
+        ...(typeof art.storagePath === 'string' ? { storagePath: art.storagePath } : {}),
+        ...(typeof art.siteLocationId === 'string' ? { siteLocationId: art.siteLocationId } : {}),
+      },
+      destinations: normalizedDestinations,
+      routes: normalizedRoutes,
+    },
+  };
 }

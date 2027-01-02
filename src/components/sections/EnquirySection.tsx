@@ -1,14 +1,17 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { CheckCircle2, Mail, MapPin, Phone } from 'lucide-react';
-import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Container } from '@/components/ui/Container';
 import { Section } from '@/components/ui/Section';
 import { Surface } from '@/components/ui/Surface';
+import { ROUTES } from '@/config/routes';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
-import { EnquiriesRepository } from '@/lib/cms';
+import { PublicCmsApi } from '@/lib/api/cmsClient';
 import { MOTION_EASE } from '@/lib/motion';
+import { PRIVACY_NOTICE_VERSION } from '@/lib/privacy/consent';
+import { markProjectEnquirySubmitted } from '@/lib/privacy/enquiryPromptStorage';
 import type { CompanyProfile, ProjectRecord } from '@/types';
 
 interface FormValues {
@@ -18,6 +21,8 @@ interface FormValues {
   projectId: string;
   message: string;
   consent: boolean;
+  marketingOptIn: boolean;
+  website: string; // honeypot
 }
 
 type FormErrors = Partial<Record<keyof FormValues, string>>;
@@ -32,6 +37,10 @@ export interface EnquirySectionProps {
   readonly company: CompanyProfile;
   readonly projects: readonly ProjectRecord[];
   readonly preselectedProjectId?: string;
+  readonly eyebrow?: string;
+  readonly headline?: string;
+  readonly description?: string;
+  readonly submitLabel?: string;
 }
 
 const PHONE_REGEX = /^[+\d][\d\s-]{8,18}\d$/;
@@ -50,13 +59,21 @@ function validateForm(values: FormValues): FormErrors {
     errors.email = 'Please enter a valid email address.';
   }
   if (!values.consent) {
-    errors.consent = 'Please confirm consent to proceed with this demo submission.';
+    errors.consent = 'Please confirm consent to proceed.';
   }
 
   return errors;
 }
 
-export function EnquirySection({ company, projects, preselectedProjectId }: EnquirySectionProps) {
+export function EnquirySection({
+  company,
+  projects,
+  preselectedProjectId,
+  eyebrow = 'Private Enquiry',
+  headline = 'Begin a conversation.',
+  description = 'Request project briefs, schedule a guided advisory call, or discuss an exclusive development mandate.',
+  submitLabel = 'Submit Enquiry',
+}: EnquirySectionProps) {
   const reducedMotion = useReducedMotion();
   const [values, setValues] = useState<FormValues>({
     fullName: '',
@@ -65,8 +82,12 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
     projectId: preselectedProjectId ?? '',
     message: '',
     consent: false,
+    marketingOptIn: false,
+    website: '',
   });
   const [errors, setErrors] = useState<FormErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState<SubmittedReceipt | null>(null);
 
   useEffect(() => {
@@ -81,9 +102,10 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
     if (errors[key]) {
       setErrors((prev) => ({ ...prev, [key]: undefined }));
     }
+    if (submitError) setSubmitError(null);
   };
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const validationErrors = validateForm(values);
     if (Object.keys(validationErrors).length > 0) {
@@ -92,22 +114,39 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
     }
 
     const matchedProject = projects.find((p) => p.id === values.projectId);
-    const refDigits = String(Date.now()).slice(-6);
+    const noticeVersion = company.legal?.privacyNoticeVersion?.trim() || PRIVACY_NOTICE_VERSION;
+    const sourcePage = typeof window !== 'undefined' ? window.location.pathname : '';
+    setSubmitting(true);
+    setSubmitError(null);
 
-    EnquiriesRepository.create({
+    const res = await PublicCmsApi.submitEnquiry({
       projectId: matchedProject?.id,
+      projectSlug: matchedProject?.slug,
       projectName: matchedProject ? matchedProject.name : 'General Advisory',
       fullName: values.fullName,
       phone: values.phone,
       email: values.email,
       message: values.message,
       consentAccepted: values.consent,
+      consentNoticeVersion: noticeVersion,
+      marketingOptIn: values.marketingOptIn,
+      sourcePage,
+      website: values.website,
       source: preselectedProjectId ? 'microsite-enquiry' : 'corporate-contact',
     });
 
+    setSubmitting(false);
+    if (!res.ok) {
+      setSubmitError(res.error);
+      return;
+    }
+
+    if (matchedProject?.slug) {
+      markProjectEnquirySubmitted(matchedProject.slug);
+    }
     setReceipt({
-      referenceId: `DEMO-REQ-${refDigits}`,
-      fullName: values.fullName.trim(),
+      referenceId: res.enquiry.referenceId,
+      fullName: res.enquiry.fullName,
       projectLabel: matchedProject ? matchedProject.name : 'General Advisory',
     });
     setErrors({});
@@ -119,9 +158,11 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
       fullName: '',
       phone: '',
       email: '',
-      projectId: '',
+      projectId: preselectedProjectId ?? '',
       message: '',
       consent: false,
+      marketingOptIn: false,
+      website: '',
     });
     setErrors({});
   };
@@ -135,34 +176,44 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-12 lg:gap-16">
           <div className="lg:col-span-5">
             <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-accent">
-              Private Enquiry
+              {eyebrow}
             </p>
             <h2 className="mt-4 font-display text-4xl font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-5xl">
-              Begin a conversation.
+              {headline}
             </h2>
             <p className="mt-5 text-base leading-relaxed text-ink-secondary">
-              Request project briefs, schedule a guided advisory call, or discuss an exclusive
-              development mandate.
+              {description}
             </p>
 
-            <div className="mt-8 space-y-4 border-t border-border pt-7 text-sm text-ink-secondary">
-              <div className="flex items-start gap-3">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>{company.contact.officeAddress}</span>
+            {company.contact.officeAddress.trim() ||
+            company.contact.phone.trim() ||
+            company.contact.email.trim() ? (
+              <div className="mt-8 space-y-4 border-t border-border pt-7 text-sm text-ink-secondary">
+                {company.contact.officeAddress.trim() ? (
+                  <div className="flex items-start gap-3">
+                    <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{company.contact.officeAddress}</span>
+                  </div>
+                ) : null}
+                {company.contact.phone.trim() ? (
+                  <div className="flex items-center gap-3">
+                    <Phone className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{company.contact.phone}</span>
+                  </div>
+                ) : null}
+                {company.contact.email.trim() ? (
+                  <div className="flex items-center gap-3">
+                    <Mail className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
+                    <span>{company.contact.email}</span>
+                  </div>
+                ) : null}
               </div>
-              <div className="flex items-center gap-3">
-                <Phone className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>{company.contact.phone}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <Mail className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                <span>{company.contact.email}</span>
-              </div>
-            </div>
-
-            <div className="mt-6">
-              <Badge tone="accent">Demo Form · Client-Side Only</Badge>
-            </div>
+            ) : (
+              <p className="mt-8 border-t border-border pt-6 text-xs leading-relaxed text-ink-muted">
+                Submit an enquiry and our advisory desk will share direct office contact details and
+                project documentation.
+              </p>
+            )}
           </div>
 
           <div className="lg:col-span-7">
@@ -178,12 +229,12 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                 >
                   <CheckCircle2 className="h-9 w-9 text-status-available" aria-hidden="true" />
                   <h3 className="mt-4 font-display text-3xl font-medium text-ink">
-                    Demo enquiry recorded, {receipt.fullName}.
+                    Enquiry received, {receipt.fullName}.
                   </h3>
                   <p className="mt-3 text-sm leading-relaxed text-ink-secondary sm:text-base">
                     Your enquiry for <strong className="font-semibold text-ink">{receipt.projectLabel}</strong>{' '}
-                    passed client-side validation. Because Phase 1 operates without a live backend,
-                    no data was transmitted or stored on a server.
+                    has been received by the {company.brandName} advisory team. We will follow up
+                    shortly.
                   </p>
                   <p className="mt-4 inline-flex rounded-sm border border-border bg-surface-muted px-3 py-1.5 font-mono text-xs text-ink">
                     Reference: {receipt.referenceId}
@@ -195,7 +246,12 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                   </div>
                 </motion.div>
               ) : (
-                <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-5">
+                  {submitError ? (
+                    <p role="alert" className="rounded-sm bg-status-sold-bg px-3.5 py-2.5 text-xs text-status-sold">
+                      {submitError}
+                    </p>
+                  ) : null}
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div>
                       <label htmlFor="enquiry-name" className="block text-xs font-semibold uppercase tracking-[0.1em] text-ink">
@@ -282,7 +338,7 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                         <option value="">General Advisory / Mandate</option>
                         {projects.map((project) => (
                           <option key={project.id} value={project.id}>
-                            {project.name} (Demo)
+                            {project.name}
                           </option>
                         ))}
                       </select>
@@ -304,7 +360,20 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                     />
                   </div>
 
-                  <div>
+                  <div className="hidden" aria-hidden="true">
+                    <label htmlFor="enquiry-website">Website</label>
+                    <input
+                      id="enquiry-website"
+                      name="website"
+                      type="text"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={values.website}
+                      onChange={(e) => handleFieldChange('website', e.target.value)}
+                    />
+                  </div>
+
+                  <div className="space-y-3">
                     <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-ink-secondary">
                       <input
                         id="enquiry-consent"
@@ -316,20 +385,38 @@ export function EnquirySection({ company, projects, preselectedProjectId }: Enqu
                         className="mt-0.5 h-4 w-4 shrink-0 rounded-xs border-border-strong accent-brand"
                       />
                       <span>
-                        I understand this is a Phase 1 demo form. Submitting validates my entry
-                        locally and does not send personal data to any live server.
+                        I consent to {company.brandName} storing and using these details solely to
+                        respond to my enquiry, as described in the{' '}
+                        <Link to={ROUTES.privacy} className="underline underline-offset-2 hover:text-ink">
+                          Privacy Notice
+                        </Link>
+                        .
                       </span>
                     </label>
                     {errors.consent ? (
-                      <p id="enquiry-consent-error" role="alert" className="mt-1.5 text-xs text-status-sold">
+                      <p id="enquiry-consent-error" role="alert" className="mt-1 text-xs text-status-sold">
                         {errors.consent}
                       </p>
                     ) : null}
+
+                    <label className="flex cursor-pointer items-start gap-3 text-xs leading-relaxed text-ink-muted">
+                      <input
+                        id="enquiry-marketing-optin"
+                        type="checkbox"
+                        checked={values.marketingOptIn}
+                        onChange={(e) => handleFieldChange('marketingOptIn', e.target.checked)}
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded-xs border-border-strong accent-brand"
+                      />
+                      <span>
+                        Optional: Send me occasional updates on new launches or advisory briefings
+                        from {company.brandName}.
+                      </span>
+                    </label>
                   </div>
 
                   <div className="pt-2">
-                    <Button type="submit" variant="primary" size="lg" className="w-full sm:w-auto">
-                      Submit Demo Enquiry
+                    <Button type="submit" variant="primary" size="lg" disabled={submitting} className="w-full sm:w-auto">
+                      {submitting ? 'Submitting…' : submitLabel}
                     </Button>
                   </div>
                 </form>

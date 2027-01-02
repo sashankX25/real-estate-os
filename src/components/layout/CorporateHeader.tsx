@@ -1,25 +1,34 @@
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowUpRight, Landmark, Menu, X } from 'lucide-react';
+import { ArrowUpRight, Menu, X } from 'lucide-react';
+import { MerakiLogo } from '@/components/brand/MerakiLogo';
 import { Container } from '@/components/ui/Container';
 import { ROUTES } from '@/config/routes';
 import type { NavItem } from '@/data/corporate';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { MOTION_EASE } from '@/lib/motion';
+import { getSectionThemeStyle, hexToRgba, isDarkSurface, normalizeHexColor } from '@/lib/theme/colorTheme';
 import { cn } from '@/lib/utils';
 
 export interface CorporateHeaderProps {
   readonly brandName: string;
+  readonly logoUrl?: string;
   readonly navItems: readonly NavItem[];
   readonly ctaLabel?: string;
   readonly ctaHref?: string;
+  readonly headerBg?: string;
+  readonly heroIsLight?: boolean;
 }
 
 export function CorporateHeader({
   brandName,
+  logoUrl,
   navItems,
   ctaLabel = 'Enquire',
   ctaHref = ROUTES.corporate.enquire,
+  headerBg,
+  heroIsLight = false,
 }: CorporateHeaderProps) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -48,7 +57,17 @@ export function CorporateHeader({
     };
   }, [menuOpen]);
 
-  const solid = scrolled || menuOpen;
+  const solid = scrolled || menuOpen || heroIsLight;
+  const isMeraki = brandName.toLowerCase().includes('meraki');
+  const normHeaderBg = normalizeHexColor(headerBg);
+  const headerIsDark = solid && normHeaderBg ? isDarkSurface(normHeaderBg) : !solid;
+  const headerStyle =
+    solid && normHeaderBg
+      ? {
+          ...getSectionThemeStyle(normHeaderBg),
+          backgroundColor: hexToRgba(normHeaderBg, 0.96),
+        }
+      : undefined;
 
   const handleAnchorClick = () => {
     setMenuOpen(false);
@@ -57,6 +76,7 @@ export function CorporateHeader({
   return (
     <>
       <header
+        style={headerStyle}
         className={cn(
           'fixed inset-x-0 top-0 z-50 transition-all duration-300',
           solid
@@ -65,42 +85,44 @@ export function CorporateHeader({
         )}
       >
         <Container className="flex h-[var(--re-header-height)] items-center justify-between gap-6">
-          <a
-            href="#top"
+          <Link
+            to={ROUTES.root}
             onClick={handleAnchorClick}
-            className="group flex min-w-0 items-center gap-3 focus-visible:rounded-sm"
-            aria-label={`${brandName} — back to top`}
+            className="group flex min-w-0 items-center focus-visible:rounded-sm"
+            aria-label={`${brandName} — home`}
           >
-            <span
-              className={cn(
-                'flex h-9 w-9 shrink-0 items-center justify-center rounded-sm border transition-colors',
-                solid
-                  ? 'border-brand bg-brand text-ink-inverse group-hover:bg-brand-hover'
-                  : 'border-ink-inverse/35 bg-surface-deep/40 text-ink-inverse backdrop-blur-sm group-hover:border-ink-inverse/70',
-              )}
-            >
-              <Landmark className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="truncate font-display text-xl font-semibold leading-none tracking-[0.01em] sm:text-2xl">
-              {brandName}
-            </span>
-          </a>
+            {logoUrl || isMeraki ? (
+              <MerakiLogo
+                variant="horizontal"
+                tone={headerIsDark ? 'dark' : 'light'}
+                customLogoUrl={logoUrl}
+                brandName={brandName}
+              />
+            ) : (
+              <span className="truncate font-display text-xl font-semibold leading-none tracking-[0.01em] sm:text-2xl">
+                {brandName}
+              </span>
+            )}
+          </Link>
 
           <nav aria-label="Primary navigation" className="hidden items-center gap-8 md:flex">
-            {navItems.map((item) => (
-              <a
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  'relative py-1 text-xs font-medium uppercase tracking-[0.14em] transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-px after:origin-left after:scale-x-0 after:transition-transform after:duration-300 hover:after:scale-x-100',
-                  solid
-                    ? 'text-ink-secondary hover:text-ink after:bg-accent'
-                    : 'text-ink-inverse/85 hover:text-ink-inverse after:bg-ink-inverse',
-                )}
-              >
-                {item.label}
-              </a>
-            ))}
+            {navItems.map((item) => {
+              const cls = cn(
+                'relative py-1 text-xs font-medium uppercase tracking-[0.14em] transition-colors after:absolute after:inset-x-0 after:bottom-0 after:h-px after:origin-left after:scale-x-0 after:transition-transform after:duration-300 hover:after:scale-x-100',
+                solid
+                  ? 'text-ink-secondary hover:text-ink after:bg-accent'
+                  : 'text-ink-inverse/85 hover:text-ink-inverse after:bg-ink-inverse',
+              );
+              return item.href.startsWith('/') && !item.href.startsWith('/#') ? (
+                <Link key={item.href} to={item.href} className={cls}>
+                  {item.label}
+                </Link>
+              ) : (
+                <a key={item.href} href={item.href} className={cls}>
+                  {item.label}
+                </a>
+              );
+            })}
           </nav>
 
           <div className="flex shrink-0 items-center gap-3">
@@ -164,14 +186,25 @@ export function CorporateHeader({
               <ul className="divide-y divide-border">
                 {navItems.map((item) => (
                   <li key={item.href}>
-                    <a
-                      href={item.href}
-                      onClick={handleAnchorClick}
-                      className="flex items-center justify-between py-4 font-display text-2xl font-medium text-ink transition-colors hover:text-accent"
-                    >
-                      <span>{item.label}</span>
-                      <ArrowUpRight className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-                    </a>
+                    {item.href.startsWith('/') && !item.href.startsWith('/#') ? (
+                      <Link
+                        to={item.href}
+                        onClick={handleAnchorClick}
+                        className="flex items-center justify-between py-4 font-display text-2xl font-medium text-ink transition-colors hover:text-accent"
+                      >
+                        <span>{item.label}</span>
+                        <ArrowUpRight className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                      </Link>
+                    ) : (
+                      <a
+                        href={item.href}
+                        onClick={handleAnchorClick}
+                        className="flex items-center justify-between py-4 font-display text-2xl font-medium text-ink transition-colors hover:text-accent"
+                      >
+                        <span>{item.label}</span>
+                        <ArrowUpRight className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -185,8 +218,8 @@ export function CorporateHeader({
                 <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
               </a>
 
-              <p className="mt-5 text-center font-mono text-[11px] uppercase tracking-[0.1em] text-ink-muted">
-                Demo Corporate Showcase
+              <p className="mt-5 text-center font-mono text-[11px] uppercase tracking-[0.12em] text-ink-muted">
+                Meraki Prop Solutions
               </p>
             </motion.nav>
           </motion.div>

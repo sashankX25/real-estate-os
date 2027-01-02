@@ -5,12 +5,19 @@
  */
 export const ROUTES = {
   root: '/',
+  founder: '/founder',
+  privacy: '/privacy',
+  cookies: '/cookies',
+  terms: '/terms',
+  disclaimer: '/disclaimer',
+  grievance: '/grievance',
   status: '/status',
   corporate: {
     overview: '#overview',
     projects: '#projects',
     expertise: '#expertise',
     showcase: '#showcase',
+    testimonials: '#testimonials',
     enquire: '#enquire',
   },
   microsite: {
@@ -28,6 +35,11 @@ export const ROUTES = {
     enquiries: '/admin/enquiries',
     media: '/admin/media',
     settings: '/admin/settings',
+    homepage: '/admin/homepage',
+    homepagePreview: '/admin/homepage/preview',
+    founderPreview: '/admin/founder/preview',
+    themes: '/admin/themes',
+    status: '/admin/status',
   },
   dev: {
     masterplanEditor: '/dev/masterplan-editor',
